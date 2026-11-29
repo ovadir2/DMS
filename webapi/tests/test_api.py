@@ -5451,6 +5451,13 @@ def test_every_special_folder_is_still_the_special_folder_it_is(tmp_path):
         assert skeleton.EMPLOYEE_LOOKS_LIKE.match(name), name
     for name in ("Candidate_Skeleton", "Candidate_Skelthon"):
         assert skeleton.CANDIDATE_LOOKS_LIKE.match(name), name
+    # the page names it from the blueprint, like Other (shares) - not "a customer called Customer_Skeleton"
+    for name in ("Customer_Skeleton", "Customer_Skelthon"):
+        said = blueprint.describe(["02_Customers", name])
+        assert said["en"] == "Customer skeleton" and said["he"] == "שלד לקוח", (name, said)
+    assert blueprint.describe(["02_Customers", "Other_Share"])["en"] == "Other (shares)"
+    assert blueprint.describe(["02_Customers", "Elbit"])["en"] == "Elbit"      # a customer keeps its name
+
     for name in ("Customer_A", "Skeleton crew", "Employee", "Candidates"):
         assert not (skeleton.LOOKS_LIKE.match(name) or skeleton.EMPLOYEE_LOOKS_LIKE.match(name)
                     or skeleton.CANDIDATE_LOOKS_LIKE.match(name)), name

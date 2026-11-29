@@ -230,6 +230,13 @@ ROOT = N({
                      N({"Other_Share": ("Other (shares)", "אחר (שיתופים)", {},
                                         "Anybody who is not a customer of their own: the files shared with them and the log",
                                         "כל מי שאינו לקוח בפני עצמו: הקבצים ששותפו איתו והיומן"),
+                        # The skeleton is part of the structure, like the employees' and the candidates':
+                        # it is the shape every new customer is cut from, so it is named by the blueprint
+                        # and shown by its name, not left looking like a customer called Customer_Skeleton.
+                        "Customer_Skeleton": ("Customer skeleton", "שלד לקוח", CUSTOMER,
+                                              "The shape every new customer is cut from: its folders and "
+                                              "the AD permissions on them, never a document",
+                                              "השלד שכל לקוח חדש נגזר ממנו: התיקיות וההרשאות עליהן, ללא מסמכים"),
                         "*": ("", "", CUSTOMER, "Customer", "לקוח")}),
                      "One folder per customer, with its commercial files and products", "תיקייה לכל לקוח, עם המסמכים המסחריים והמוצרים"),
 })
@@ -339,6 +346,14 @@ def describe(parts: list[str]) -> dict | None:
         return None
     name = parts[-1]
     en, he = node[0] or name, node[1] or name           # customers and projects keep their own names
+    if not node[0] and len(parts) == 2 and parts[0] == "02_Customers":
+        # ...and a skeleton is not a customer, however that folder was spelt on this file server
+        from .skeleton import LOOKS_LIKE
+        if LOOKS_LIKE.match(name):
+            node = ROOT["02_Customers"][2]["Customer_Skeleton"]
+            en, he = node[0], node[1]
+            hint = (node[3], node[4])
+            return {"en": en, "he": he, "hintEn": hint[0], "hintHe": hint[1], "kind": "customer"}
     hint = (node[3], node[4]) if len(node) > 3 else ("", "")
     kind = "customer" if len(parts) == 2 and parts[0] == "02_Customers" else \
            "project" if product_index(parts) == len(parts) - 1 else "area"
