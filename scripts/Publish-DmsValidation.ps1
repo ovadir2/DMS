@@ -38,13 +38,14 @@ param(
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\_DmsDefaults.ps1"
 if (-not $Url) { $Url = Get-DmsDefault Url }
-if (-not $App) { $App = Get-DmsDefault App }
+if (-not $App) { $App = Get-DmsDefault App }       # ...\app\webapi
+$Root = Split-Path -Parent $App                    # the checkout itself
 $root = Get-DmsEnvValue 'DMS_REPOSITORY_ROOT'
 if (-not $root) { throw 'DMS_REPOSITORY_ROOT is not in webapi\.env - run this on the DMS server.' }
-$py = Join-Path $App 'webapi\.venv\Scripts\python.exe'
+$py = Join-Path $App '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $py)) { throw "The DMS python was not found: $py" }
 
-$state = Get-Content -LiteralPath (Join-Path $App 'docs\validation\validation.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$state = Get-Content -LiteralPath (Join-Path $Root 'docs\validation\validation.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 if (-not $Revision) { $Revision = $state.softwareRevision }
 if (-not $Revision) { throw 'No software revision in docs\validation\validation.json' }
 
@@ -87,7 +88,7 @@ if (-not (Test-Path -LiteralPath $here)) {
 }
 
 $build = Join-Path $env:TEMP ("DMS-Validation-Rev{0}-{1:yyyyMMddHHmm}" -f $Revision, (Get-Date))
-Push-Location (Join-Path $App 'webapi')
+Push-Location $App
 try { $made = & $py -m dms_api.validation_docs $build --revision $Revision } finally { Pop-Location }
 $files = @(Get-ChildItem -LiteralPath $build -File | Sort-Object Name)
 Write-Host "  $($files.Count) document(s) built in $build"

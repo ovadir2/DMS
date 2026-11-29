@@ -4632,6 +4632,21 @@ def test_no_script_writes_a_variable_followed_by_a_colon_in_a_string():
     assert not bad, "PowerShell reads these as a drive, not a variable:\n" + "\n".join(bad)
 
 
+def test_no_script_adds_webapi_to_the_app_folder_again():
+    """Get-DmsDefault App already answers ...\\app\\webapi. A script that joins "webapi\\" onto it looks
+    for C:\\DMS-Pilot\\app\\webapi\\webapi and stops on its first line - which is exactly how the SQA run
+    failed the first time it was used. The checkout is $Root = Split-Path -Parent $App."""
+    import glob
+    import re as _re
+    bad = []
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for path in sorted(glob.glob(os.path.join(here, "..", "scripts", "*.ps1"))):
+        for i, line in enumerate(open(path, encoding="utf-8-sig").read().splitlines()):
+            if _re.search(r"\$App\s*'webapi|Join-Path\s+\$App\s+'webapi|\$App\\\\webapi", line):
+                bad.append(f"{os.path.basename(path)}:{i + 1}: {line.strip()[:80]}")
+    assert not bad, "$App is already the webapi folder:\n" + "\n".join(bad)
+
+
 def test_no_script_names_a_function_after_a_powershell_alias():
     """PowerShell looks for an alias before a function, so `function Group` is never called: every
     `Group "..."` runs Group-Object instead, quietly, with no output and no error. That is how the walk

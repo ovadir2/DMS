@@ -29,14 +29,15 @@ param(
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\_DmsDefaults.ps1"
 if (-not $Url) { $Url = Get-DmsDefault Url }
-if (-not $App) { $App = Get-DmsDefault App }
+if (-not $App) { $App = Get-DmsDefault App }       # ...\app\webapi
+$Root = Split-Path -Parent $App                    # the checkout itself
 if (-not $Report) { $Report = Join-Path $env:TEMP ("DMS-OQ {0:yyyy-MM-dd HHmm}.md" -f (Get-Date)) }
 
-$protocol = Join-Path $App 'docs\validation\VAL-003-OQ-Protocol.md'
+$protocol = Join-Path $Root 'docs\validation\VAL-003-OQ-Protocol.md'
 if (-not (Test-Path -LiteralPath $protocol)) { throw "The OQ protocol is not here: $protocol" }
 
 # One version for the whole validation: qualify the revision the set is written for, or say so and stop.
-$state = Get-Content -LiteralPath (Join-Path $App 'docs\validation\validation.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$state = Get-Content -LiteralPath (Join-Path $Root 'docs\validation\validation.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $health = Invoke-RestMethod "$($Url.TrimEnd('/'))/api/health" -UseDefaultCredentials -TimeoutSec 60
 if ("$($health.softwareRevision)" -ne "$($state.softwareRevision)") {
     throw ("The DMS is running software revision '$($health.softwareRevision)' and the validation set is " +
@@ -47,10 +48,10 @@ if ("$($health.softwareRevision)" -ne "$($state.softwareRevision)") {
 # ---------------------------------------------------------------- the automated suite
 $suite = [pscustomobject]@{ Ran = $false; Passed = 0; Failed = 0; Line = 'not run' }
 if (-not $SkipTests) {
-    $py = Join-Path $App 'webapi\.venv\Scripts\python.exe'
+    $py = Join-Path $App '.venv\Scripts\python.exe'
     if (Test-Path -LiteralPath $py) {
         Write-Host '=== The automated suite' -ForegroundColor Cyan
-        Push-Location (Join-Path $App 'webapi')
+        Push-Location $App
         try {
             $text = & $py -m pytest -q 2>&1 | Out-String
             $last = ($text -split "`r?`n" | Where-Object { $_ -match '\d+ (passed|failed)' } | Select-Object -Last 1)

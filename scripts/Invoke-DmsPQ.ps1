@@ -31,7 +31,8 @@ param(
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\_DmsDefaults.ps1"
 if (-not $Url) { $Url = Get-DmsDefault Url }
-if (-not $App) { $App = Get-DmsDefault App }
+if (-not $App) { $App = Get-DmsDefault App }       # ...\app\webapi
+$Root = Split-Path -Parent $App                    # the checkout itself
 if (-not $Report) { $Report = Join-Path $env:TEMP ("DMS-PQ {0:yyyy-MM-dd} to {1:yyyy-MM-dd}.md" -f $From, $To) }
 $u = $Url.TrimEnd('/')
 
@@ -48,7 +49,7 @@ function Hours($a, $b) {
 Write-Host "=== PQ of the DMS at $u, $($From.ToString('yyyy-MM-dd')) to $($To.ToString('yyyy-MM-dd'))" -ForegroundColor Cyan
 $health = Call '/api/health'
 Write-Host "  build $($health.version), software revision $($health.softwareRevision) ($($health.validationStatus))"
-$state = Get-Content -LiteralPath (Join-Path $App 'docs\validation\validation.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$state = Get-Content -LiteralPath (Join-Path $Root 'docs\validation\validation.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 if ("$($health.softwareRevision)" -ne "$($state.softwareRevision)") {
     Write-Host ("  the DMS ran revision $($health.softwareRevision) and the validation set is revision " +
                 "$($state.softwareRevision): the report records both, and the difference is a deviation.") -ForegroundColor Yellow
@@ -110,7 +111,7 @@ foreach ($r in $released) {
 
 # ---------------------------------------------------------------- what the DMS logged
 $errors = @()
-$cfg = Join-Path $App 'webapi\web.config'
+$cfg = Join-Path $App 'web.config'
 $m = Select-String -Path $cfg -Pattern 'stdoutLogFile\s*=\s*"([^"]+)"' | Select-Object -First 1
 if ($m) {
     $folder = Split-Path $m.Matches[0].Groups[1].Value -Parent
