@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     The validation of the DMS is a controlled document set like any other, and it belongs where the quality
-    documents are: 01_General\Quality and Standards\DMS_Validation. This builds the documents from their
+    documents are: 01_General\Quality\DMS_Validation. This builds the documents from their
     source (docs\validation\*.md) as Word files carrying the rh logo, the document number and the software
     revision, puts them in that folder and releases them, so the revision in force is the one in
     Current_ReadOnly.
