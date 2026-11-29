@@ -527,6 +527,14 @@ Check 'REQ-P50' "an approval can be passed to somebody else for this cycle" {
     throw "nobody could take it: $($refused -join ' | ')" }
 }
 Check 'REQ-P68/P69' "an approver attaches a marked-up document as their remarks" {
+    # Remarks belong to a document that is waiting for an answer. The step before this one passes the
+    # approval on, and where there is nobody to pass it to it is skipped - leaving the document with its
+    # owner. So it is sent again here rather than failing on the state the walk itself left behind.
+    $now = try { (Call GET "/api/documents/$($w1.id)" $null $null).statusKey } catch { '?' }
+    if ($now -ne 'Submitted') {
+        try { Call POST "/api/documents/$($w1.id)/submit" @{ approvers = @($Approver) } $null | Out-Null }
+        catch { throw "it is $now, and sending it to $Approver was refused: $(Why $_)" }
+    }
     $note = Join-Path $env:TEMP "remarks $stamp.txt"
     @("Please add the lead time.") | Set-Content $note -Encoding UTF8
     $b = [guid]::NewGuid().ToString(); $nl = "`r`n"

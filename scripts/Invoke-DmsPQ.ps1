@@ -61,6 +61,12 @@ if ("$($health.softwareRevision)" -ne "$($state.softwareRevision)") {
 }
 
 # ---------------------------------------------------------------- what happened in the period
+# What the register calls an approval, in its own language
+$approvedEvent = ''
+try {
+    $one = @((Call '/api/my-workflows?everyone=true').items | Where-Object { $_.decision }) | Select-Object -First 1
+    if ($one) { $approvedEvent = "$($one.decision.event)" }
+} catch { }
 $all = Call '/api/my-workflows?everyone=true'
 $items = @($all.items)
 Write-Host "  $($items.Count) document(s) in the register"
@@ -72,12 +78,18 @@ foreach ($d in $items) {
     if (-not $mine) { continue }
     $created   = ($events | Where-Object { $_.event -match 'Created|נוצר' } | Select-Object -First 1)
     $submitted = ($events | Where-Object { $_.event -match 'Submit|הוגש' } | Select-Object -Last 1)
-    $approved  = ($mine   | Where-Object { $_.details -match 'Released|שוחרר' -or $_.toStatus -match 'Approved' } | Select-Object -Last 1)
+    # The statuses are the register's own words, and they are Hebrew here: a release is recognised by the
+    # document's state and by its own approval event, never by an English word in the audit.
+    $approved  = ($mine | Where-Object { $_.event -eq $approvedEvent -or $_.details -match 'Released|שוחרר' } |
+                  Select-Object -Last 1)
+    if (-not $approved -and $d.statusKey -eq 'Approved_ReadOnly') {
+        $approved = ($mine | Select-Object -Last 1)          # released in the period, by its last step in it
+    }
     foreach ($e in $mine) {
         if ($e.details -match '^Stage \d returned|החזרה') { $returned += [pscustomobject]@{ Doc = $d.documentId; By = $e.actor; When = $e.utc } }
         if ($e.details -match 'Delegated')                { $delegated += [pscustomobject]@{ Doc = $d.documentId; What = $e.details; When = $e.utc } }
     }
-    if ($approved) {
+    if ($approved -and $d.statusKey -eq 'Approved_ReadOnly') {
         $released += [pscustomobject]@{
             Doc = $d.documentId; Title = $d.title; Rev = $d.currentRevision; Owner = $d.ownerName
             Folder = (Split-Path (Split-Path "$($d.file)" -Parent) -Parent)
