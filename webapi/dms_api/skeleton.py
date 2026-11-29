@@ -64,6 +64,31 @@ def folders_of(path: str) -> list[tuple[str, ...]]:
     return sorted(out, key=len)
 
 
+# The permissions are copied after the answer, in a thread: robocopy on a large tree takes as long as it
+# takes. But that thread is still writing into the folder, so anything that moves or removes the folder
+# right afterwards - archiving a candidate who was rejected the same minute - has to wait for it, or
+# robocopy makes the folder again behind it. That is exactly what happened on the server.
+_COPYING: dict[str, threading.Thread] = {}
+_COPYING_LOCK = threading.Lock()
+
+
+def wait_for(target: str, seconds: float = 120) -> None:
+    """Wait for the permissions still being copied into that folder, if any."""
+    with _COPYING_LOCK:
+        t = _COPYING.get(os.path.normcase(os.path.abspath(target)))
+    if t and t.is_alive():
+        log.info("waiting for the permissions being copied into %s", target)
+        t.join(seconds)
+
+
+def _remember(target: str, t: threading.Thread) -> None:
+    key = os.path.normcase(os.path.abspath(target))
+    with _COPYING_LOCK:
+        _COPYING[key] = t
+        for k, done in [(k, v) for k, v in _COPYING.items() if not v.is_alive() and k != key]:
+            _COPYING.pop(k, None)
+
+
 def copy(skeleton: str, target: str, wait: bool = False) -> tuple[int, str]:
     """The skeleton's folders - and on Windows the permissions on them - as a new customer. No documents.
 
@@ -78,7 +103,9 @@ def copy(skeleton: str, target: str, wait: bool = False) -> tuple[int, str]:
         return len(made), "folders only (not Windows)"
     if wait:
         return len(made), permissions(skeleton, target)
-    threading.Thread(target=permissions, args=(skeleton, target), daemon=True, name="dms-skeleton").start()
+    t = threading.Thread(target=permissions, args=(skeleton, target), daemon=True, name="dms-skeleton")
+    t.start()
+    _remember(target, t)
     return len(made), "folders made; their permissions are being copied"
 
 

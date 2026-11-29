@@ -2646,6 +2646,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             # A rehire: the file is in the obsolete tree, with everything that was ever filed in it. It
             # comes back as it is - nothing is cut afresh, nothing of theirs is lost - and the skeleton's
             # permissions are put back on it, because the obsolete tree took them away.
+            _skeleton.wait_for(gone)
             os.replace(gone, here)
             shape = _skeleton.find(s.repository_root, s.employees_folder, s.employee_skeleton,
                                    _skeleton.EMPLOYEE_LOOKS_LIKE)
@@ -4178,7 +4179,11 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
     def move_to_archive(here: str, gone: str, who: dict, ref: str, details: str) -> str:
         """A whole folder into an archive tree, read only. The folder keeps its name there, so the same
         person or candidate is found again, and nothing in it is touched but the read-only flag."""
+        from . import skeleton as _skeleton
         from .file_service import _protect, _set_read_only
+        # A folder cut from a skeleton a moment ago still has robocopy writing its permissions: move it
+        # from under that and the folder comes back behind you, empty.
+        _skeleton.wait_for(here)
         os.makedirs(os.path.dirname(gone), exist_ok=True)
         if os.path.isdir(gone):           # moved once before and made again since: keep both, by the clock
             gone = f"{gone}_{datetime.now():%Y%m%d%H%M%S}"

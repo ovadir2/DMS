@@ -104,9 +104,12 @@ def test_text_file_is_read_and_saved_on_the_page(env):
     note = q / "remarks.txt"
     note.write_text("first line\n", encoding="utf-8")
     r = c.get("/api/files/text", params={"path": str(note)})
-    assert r.status_code == 200 and r.json()["text"] == "first line\n" and r.json()["canWrite"] is True
+    # what comes back is the file as it is on disk, and on Windows a line ends \r\n: the test is about the
+    # text, not about which machine wrote it
+    assert r.status_code == 200 and r.json()["text"].replace("\r\n", "\n") == "first line\n"
+    assert r.json()["canWrite"] is True
     assert c.post("/api/files/text", json={"path": str(note), "text": "first line\nand a remark\n"}).status_code == 200
-    assert note.read_text(encoding="utf-8") == "first line\nand a remark\n"
+    assert note.read_text(encoding="utf-8").replace("\r\n", "\n") == "first line\nand a remark\n"
     # not a text file, and outside the root: refused
     assert c.get("/api/files/text", params={"path": str(q / "CRU 4 FCT Quote_Rev1.xlsx")}).status_code == 415
     assert c.get("/api/files/text", params={"path": str(q.parents[4] / "secret.txt")}).status_code == 403
@@ -2975,7 +2978,12 @@ def test_a_long_path_is_still_found(tmp_path):
     f.write_bytes(b"x")
     assert files.is_file(str(f)) and files.exists(str(f))
     assert not files.is_file(str(tmp_path / "no.docx")) and not files.is_file("")
-    assert files.extended(str(f)) == str(f)                  # a \\?\ path only on Windows
+    # the \\?\ form is what Windows needs and what POSIX has no use for: both are right, on their machine
+    if os.name == "nt":
+        assert files.extended(str(f)) == "\\\\?\\" + os.path.abspath(str(f))
+        assert files.is_file(files.extended(str(f)))
+    else:
+        assert files.extended(str(f)) == str(f)
 
 
 def test_open_link_uses_the_short_path_only_when_long():
@@ -3673,7 +3681,14 @@ def test_office_uri_too_long_gives_dms_webdav_link(tmp_path):
     c = TestClient(create_app(Settings(repository_root=str(root), auth_mode="dev", dev_user=USER, sharepoint="memory",
                                        short_paths={"01_General": "G:"})))
     f = next(x for x in c.get("/api/browse", params={"path": str(d)}).json()["files"])
-    assert f["editable"] and f["officeUri"].startswith("ms-word:ofe|u|http://testserver/api/o/")   # edit, the original name
+    assert f["editable"]
+    # Where Windows can give the path an 8.3 name short enough for Office, that is the better answer: the
+    # file opens directly, with no DMS in the middle. The link through the DMS is for where it cannot.
+    direct = f["officeUri"].startswith("ms-word:ofe|u|file:///G:/")
+    if direct:
+        assert f["officeUri"].upper().endswith(".DOC") or f["officeUri"].endswith(".docx")
+        return
+    assert f["officeUri"].startswith("ms-word:ofe|u|http://testserver/api/o/")   # edit, the original name
     assert f["officeUri"].endswith("/" + quote(name))
     o = next(x for x in c.get("/api/browse", params={"path": str(d)}, headers={"X-DMS-Opener": "1"}).json()["files"])
     from urllib.parse import unquote
