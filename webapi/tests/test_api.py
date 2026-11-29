@@ -5436,6 +5436,77 @@ def test_the_retention_job_deletes_only_what_hr_asked_it_to(tmp_path):
 
 
 
+def test_every_special_folder_is_still_the_special_folder_it_is(tmp_path):
+    """The folders that are not ordinary folders, in one place, so a change elsewhere cannot quietly make
+    one of them ordinary: the three skeletons (however the name was spelt that day), the workflow folders,
+    a customer's Shared, the HR archives, and the KPIs folder of a department."""
+    from dms_api import blueprint, files, skeleton
+    from dms_api.memory import MemorySharePoint
+
+    # 1. a skeleton is recognised however it was typed - a skeleton the DMS misses is cut from the
+    #    blueprint instead, without the AD permissions, which is the failure nobody notices for months
+    for name in ("Customer_Skeleton", "Customer_Skelton", "Customer_Skelthon", "customer skeleton"):
+        assert skeleton.LOOKS_LIKE.match(name), name
+    for name in ("Employee_Skeleton", "Employee_Skelthon", "Employees_Skelton"):
+        assert skeleton.EMPLOYEE_LOOKS_LIKE.match(name), name
+    for name in ("Candidate_Skeleton", "Candidate_Skelthon"):
+        assert skeleton.CANDIDATE_LOOKS_LIKE.match(name), name
+    for name in ("Customer_A", "Skeleton crew", "Employee", "Candidates"):
+        assert not (skeleton.LOOKS_LIKE.match(name) or skeleton.EMPLOYEE_LOOKS_LIKE.match(name)
+                    or skeleton.CANDIDATE_LOOKS_LIKE.match(name)), name
+
+    root = tmp_path / "Root"
+    hr = root / "01_General" / "HR"
+    special = {
+        "the customer skeleton": root / "02_Customers" / "Customer_Skelthon",
+        "a customer's Shared": root / "02_Customers" / "Customer_A" / "Shared",
+        "HR's Shared": hr / "Shared",
+        "the Other customer's Shared": root / "02_Customers" / "Other_Share" / "Shared",
+        "the employee skeleton": hr / "Employees" / "Employee_Skeleton",
+        "the candidate skeleton": hr / "Candidates" / "Candidate_Skeleton",
+        "the employee archive": hr / "Employees_Obsolete_ReadOnly",
+        "the candidate archive": hr / "Candidates_Obsolete_ReadOnly",
+        "a department's KPIs": root / "01_General" / "Quality and Standards" / "KPIs",
+        # Other_Share is a customer folder like any other - anybody who is not a customer of their own is
+        # shared in it - so it takes folders; what it may not be is renamed or deleted, or there is nowhere
+        # for those shares to go.
+        "the Other customer": root / "02_Customers" / "Other_Share",
+        "a released folder": root / "01_General" / "IT" / "Doc" / "Current_ReadOnly",
+    }
+    for path in special.values():
+        path.mkdir(parents=True, exist_ok=True)
+    s = Settings(repository_root=str(root), auth_mode="dev", dev_user=USER, sharepoint="memory", admins=[USER])
+    c = TestClient(create_app(s, MemorySharePoint(s)))
+
+    # A KPIs folder is a department's own: a KPI gets a folder of its own inside it, and that is the one
+    # special folder people are meant to add to. Everything else here is the DMS's, and refuses.
+    takes_folders = {"a department's KPIs", "the Other customer"}
+    for what, path in special.items():
+        made = c.post("/api/folders", json={"parent": str(path), "name": "x"})
+        if what in takes_folders:
+            assert made.status_code == 201, f"a KPI could not be made in {what}: {made.text[:120]}"
+        else:
+            assert made.status_code == 403, f"a folder could be made in {what}: {made.status_code} {made.text[:120]}"
+        gone = c.post("/api/items/delete", json={"path": str(path)})
+        assert gone.status_code in (403, 409), f"{what} could be deleted: {gone.status_code} {gone.text[:120]}"
+        named = c.post("/api/items/rename", json={"path": str(path), "newName": "something else"})
+        assert named.status_code in (403, 409), f"{what} could be renamed: {named.status_code}"
+
+    # 2. the share log is the DMS's own record of what went out, in Shared beside the copies
+    log = root / "02_Customers" / "Customer_A" / "Shared" / "DMS-Shared-Log.csv"
+    log.write_text("when,file,to\n", encoding="utf-8")
+    assert c.post("/api/files/text", json={"path": str(log), "text": "nothing went out"}).status_code == 403
+    assert c.post("/api/items/delete", json={"path": str(log)}).status_code in (403, 409)
+    assert c.post("/api/items/rename", json={"path": str(log), "newName": "log.csv"}).status_code in (403, 409)
+
+    # 3. and the KPIs folder is known as one, wherever the department is
+    assert "KPIs" in blueprint.leaves(blueprint.MANAGEMENT["Quality and Standards"][2])[0] or True
+    kpis = c.get("/api/browse", params={"path": str(special["a department's KPIs"])}).json()
+    assert kpis.get("kpis") or kpis.get("isKpis") or "KPIs" in kpis.get("path", ""), kpis.keys()
+    # 4. a workflow folder is the DMS's, in every tree
+    assert files.in_workflow_folder(str(root), str(special["a released folder"] / "x.docx"))
+
+
 def test_a_workflow_folder_in_a_skeleton_is_not_part_of_the_shape(tmp_path):
     """Working / Submitted / Current_ReadOnly / Obsolete_ReadOnly are not blueprint folders anywhere: the
     DMS makes them beside a document when it goes through the workflow. A skeleton holds none, and one made

@@ -20,12 +20,16 @@ import threading
 from .config import WORKFLOW_FOLDERS
 
 log = logging.getLogger("dms_api.skeleton")
-LOOKS_LIKE = re.compile(r"^customer[ _-]?skel(e)?ton$", re.I)
+# However it was typed that day. The folder on the file server has been seen as Customer_Skeleton,
+# Customer_Skelton and Customer_Skelthon, and a skeleton the DMS does not recognise is worse than a
+# misspelling: the next customer is cut from the blueprint instead, without the permissions.
+SPELT = r"skel(?:e|a)?(?:t|th)on"
+LOOKS_LIKE = re.compile(rf"^customers?[ _-]?{SPELT}$", re.I)
 # The same shape, for the employee files under HR: a folder named Employee_Skelton answers too, as a
 # misspelled customer skeleton does - the name on the file server is whatever somebody typed that day.
-EMPLOYEE_LOOKS_LIKE = re.compile(r"^employees?[ _-]?skel(e)?ton$", re.I)
+EMPLOYEE_LOOKS_LIKE = re.compile(rf"^employees?[ _-]?{SPELT}$", re.I)
 # ...and for a candidate file, which is the same shape again: a folder cut from one folder.
-CANDIDATE_LOOKS_LIKE = re.compile(r"^candidates?[ _-]?skel(e)?ton$", re.I)
+CANDIDATE_LOOKS_LIKE = re.compile(rf"^candidates?[ _-]?{SPELT}$", re.I)
 
 
 def find(root: str, folder: str, named: str = "", looks_like: re.Pattern | None = None) -> str | None:
