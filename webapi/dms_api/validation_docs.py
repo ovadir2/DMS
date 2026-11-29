@@ -122,9 +122,20 @@ def write_all(out_folder: str, revision: str = "") -> list[str]:
 
 
 if __name__ == "__main__":   # pragma: no cover - the writer, run by the script
-    where = sys.argv[1] if len(sys.argv) > 1 else os.path.join(SOURCE, "out")
     rev = ""
     if "--revision" in sys.argv:
         rev = sys.argv[sys.argv.index("--revision") + 1]
+    if "--one" in sys.argv:
+        # One executed report - what Invoke-DmsSQA / IQ / OQ / PQ wrote - as Word, with the logo and the
+        # revision, so it is released beside the protocol it belongs to and not left in a temp folder.
+        src = sys.argv[sys.argv.index("--one") + 1]
+        out = sys.argv[sys.argv.index("--out") + 1]
+        doc_id = sys.argv[sys.argv.index("--id") + 1]
+        title = sys.argv[sys.argv.index("--title") + 1]
+        from . import validation
+        os.makedirs(out, exist_ok=True)
+        print(write_one(doc_id, title, src, out, rev or validation.state()["softwareRevision"] or "01"))
+        raise SystemExit(0)
+    where = sys.argv[1] if len(sys.argv) > 1 else os.path.join(SOURCE, "out")
     for made in write_all(where, rev):
         print(made)

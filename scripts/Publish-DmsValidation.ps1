@@ -15,6 +15,10 @@
 
     Nothing is written without -Apply.
 
+.PARAMETER ReportsFrom
+    Where the executed reports are (default %TEMP%): the newest SQA, IQ, OQ and PQ report each become a
+    controlled document of their own beside the protocols. -NoReports publishes only the protocols.
+
 .PARAMETER Approver
     Release through the normal approval workflow, to these approvers, instead of releasing as approved.
     Use it when Quality signs the revision inside the DMS rather than on the document.
@@ -33,6 +37,8 @@ param(
     [string]$Folder = '01_General\Quality and Standards\DMS_Validation',
     [string]$Revision = '',
     [string[]]$Approver = @(),
+    [string]$ReportsFrom = '',
+    [switch]$NoReports,
     [switch]$Apply
 )
 $ErrorActionPreference = 'Stop'
@@ -95,6 +101,29 @@ if (-not (Test-Path -LiteralPath $here)) {
 $build = Join-Path $env:TEMP ("DMS-Validation-Rev{0}-{1:yyyyMMddHHmm}" -f $Revision, (Get-Date))
 Push-Location $App
 try { $made = & $py -m dms_api.validation_docs $build --revision $Revision } finally { Pop-Location }
+# ...and the reports of the runs: a protocol without its signed report is half the evidence, and a report
+# left in a temp folder is no evidence at all. The newest of each stage is taken.
+if (-not $NoReports) {
+    if (-not $ReportsFrom) { $ReportsFrom = $env:TEMP }
+    $stages = [ordered]@{
+        'SQA-R' = @{ Mask = 'DMS-SQA *.md'; Title = 'SQA Report' }
+        'IQ-R'  = @{ Mask = 'DMS-IQ *.md';  Title = 'IQ Report' }
+        'OQ-R'  = @{ Mask = 'DMS-OQ *.md';  Title = 'OQ Report' }
+        'PQ-R'  = @{ Mask = 'DMS-PQ *.md';  Title = 'PQ Report' }
+    }
+    foreach ($id in $stages.Keys) {
+        $newest = Get-ChildItem -LiteralPath $ReportsFrom -Filter $stages[$id].Mask -File -ErrorAction SilentlyContinue |
+                  Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if (-not $newest) { Write-Host "  no $($stages[$id].Title) in $ReportsFrom yet" -ForegroundColor DarkGray; continue }
+        Push-Location $App
+        try {
+            & $py -m dms_api.validation_docs --one $newest.FullName --out $build --id $id `
+                 --title $stages[$id].Title --revision $Revision | Out-Null
+        } finally { Pop-Location }
+        Write-Host "  $($stages[$id].Title) from $($newest.Name)"
+    }
+}
+
 $files = @(Get-ChildItem -LiteralPath $build -File | Sort-Object Name)
 Write-Host "  $($files.Count) document(s) built in $build"
 foreach ($f in $files) { Write-Host "    $($f.Name)" }

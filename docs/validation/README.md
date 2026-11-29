@@ -45,6 +45,22 @@ they are never apart.
    record in `01_General\Quality and Standards\DMS_Validation`; the DMS moves the revision it replaces to
    `Obsolete_ReadOnly`, exactly as it does for any controlled document.
 
+## What is released into the DMS
+
+Everything, as controlled documents: the specification, the SQA, the three protocols, the matrix, the
+summary, the log and the change assessment - **and the signed reports of each run**. `Publish-DmsValidation.ps1`
+takes the newest SQA, IQ, OQ and PQ report from `%TEMP%` (or `-ReportsFrom`), turns each into Word with the
+logo and the revision, and releases it beside its protocol. The revision in force of every one of them is
+in `Current_ReadOnly`; the revision it replaced is in `Obsolete_ReadOnly` beside it.
+
+| Released as | From |
+|---|---|
+| `SRS-001`, `SQA-001`, `VAL-001` … `VAL-008` | `docs/validation/*.md` |
+| `SQA-R` SQA Report | the newest `DMS-SQA *.md` |
+| `IQ-R` IQ Report | the newest `DMS-IQ *.md` |
+| `OQ-R` OQ Report | the newest `DMS-OQ *.md` |
+| `PQ-R` PQ Report | the newest `DMS-PQ *.md` |
+
 ## Where the documents live in the DMS
 
 `01_General\Quality and Standards\DMS_Validation` - a blueprint folder, so it cannot be renamed or deleted

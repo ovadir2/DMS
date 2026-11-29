@@ -48,6 +48,9 @@
   header { padding-right:12px; direction:ltr; }
   header .brand, header #lang { max-width:calc(100vw - 180px); }
   header .brand { position:static; margin:0; }
+  header .rev { font:500 11px/1.6 ui-monospace,Consolas,monospace; letter-spacing:.04em; color:var(--muted);
+           border:1px solid var(--line); border-radius:999px; padding:1px 8px; margin-inline-start:8px;
+           white-space:nowrap; }   /* which revision of the DMS this is - a validated system says so */
   header #lang { margin-inline-end:auto; }    /* beside the logo and the name, not pushed to the edge */
   /* Who is signed in and the menu end the working line, at its right - even when the bar wraps and they
      are the only two things on a line of their own. */
@@ -302,6 +305,7 @@
     <img src="/dms/logo.png" alt="rh" height="30" onerror="this.nextElementSibling.style.display='';this.remove()"><svg style="display:none" direction="ltr" width="52" height="28" viewBox="0 0 52 28" aria-label="rh"><text x="0" y="23" font-family="Arial Black, Arial" font-weight="900" font-style="italic" font-size="26" fill="#1f4a72">rh</text><path d="M37 2h13l-4 10z" fill="#3db7b3"/></svg>
     <span class="sep"></span>
     <span class="welcome" id="t-welcome"></span>
+    <span class="rev" id="rev" title=""></span>
   </div>
   <button class="hbtn" id="lang"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><span id="lang-t"></span></button>
   <div class="hbreak"></div>
@@ -2239,6 +2243,9 @@ async function viewFile(path) {
   }
   if (cfg.playground) { $('#pg').hidden = false; $('#pg').textContent = T.pgBanner; }
   else if (cfg.site && cfg.authMode === 'dev') { $('#pg').hidden = false; $('#pg').classList.add('live'); $('#pg').textContent = T.liveBanner.replace('{site}', cfg.site.split('/').pop()).replace('{where}', cfg.approvals === 'page' ? T.apPage : T.apTeams); }
+  // Which revision of the DMS this is: a validated system says so where people can see it, not only in
+  // /api/health. One version for the software and for its validation set.
+  if (cfg.softwareRevision) { $('#rev').textContent = (T.revF || 'Rev') + ' ' + cfg.softwareRevision; }
   try { me = await api('/api/me'); $('#who').textContent = (me.name || me.email) + (me.admin ? ' ★' : '') + (me.actingFrom ? ` (${T.actingAs}: ${me.actingFrom.split('@')[0]})` : ''); } catch (e) { $('#who').textContent = ''; }
   if (!me.actingUsers && devUser()) { try { localStorage.removeItem('dmsDevUser'); } catch (x) {} }   // not a super user: no Acting as
   if (me.admin && typeof me.certDaysLeft === 'number' && me.certDaysLeft < 45) {   // nobody remembers a date two years out
