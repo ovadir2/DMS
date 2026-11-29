@@ -70,6 +70,18 @@ def env(tmp_path):
     return TestClient(create_app(s, sp)), sp, q
 
 
+def write_over(path, text: str) -> None:
+    """Write a file the DMS may already have released - the Markdown beside a document is read only, like
+    the document itself. As root a write to it silently succeeds, which is why these tests passed on the
+    build machine and failed on the server: Windows (and any ordinary account) enforces the flag."""
+    import pathlib
+    import stat as _stat
+    path = pathlib.Path(path)
+    if path.exists():
+        path.chmod(path.stat().st_mode | _stat.S_IWRITE)
+    path.write_text(text, encoding="utf-8")
+
+
 def test_browse_marks_registration(env):
     c, sp, q = env
     r = c.get("/api/browse", params={"path": str(q)})
@@ -1021,7 +1033,7 @@ def test_only_the_owner_deletes_an_approved_document(tmp_path):
     c, sp, s, q, d, fs = _approved_env(tmp_path)
     cur = q / "Current_ReadOnly" / "CRU 4 FCT Quote_Rev1.xlsx"
     md = cur.with_suffix(".md")
-    md.write_text("what it said", encoding="utf-8")
+    write_over(md, "what it said")
     assert cur.exists() and fs.is_read_only(str(cur))
 
     sp.update(d["id"], {"OwnerEmail": "someone.else@rh.co.il"})          # not this person's document
@@ -1946,7 +1958,7 @@ def test_backfill_writes_markdown_beside_every_released_file(tmp_path, capsys, m
     cur.mkdir(parents=True)
     (cur / "QP-1.docx").write_bytes(b"x")
     (cur / "QP-2.docx").write_bytes(b"x")
-    (cur / "QP-2.md").write_text("already there", encoding="utf-8")
+    write_over(cur / "QP-2.md", "already there")
     (cur / "photo.png").write_bytes(b"x")
     (cur / "QP-3.pdf").write_bytes(b"x")                                 # a PDF is a document: it gets one too
     (root / "01_General" / "Q" / "draft.docx").write_bytes(b"x")          # not released: not its business
@@ -2194,7 +2206,7 @@ def test_a_dashboard_released_before_is_put_back(tmp_path):
     cur.mkdir(parents=True)
     page = cur / "dashboard_DB.html"
     page.write_text("<!doctype html>", encoding="utf-8")
-    page.with_suffix(".md").write_text("it should not have one", encoding="utf-8")
+    write_over(page.with_suffix(".md"), "it should not have one")
     file_service._set_read_only(str(page), True)
 
     assert dashboards.run(str(root), write=False) == 0 and page.exists()        # a dry run moves nothing
@@ -2251,7 +2263,7 @@ def test_a_sandboxed_page_gets_a_key_for_its_own_folder(tmp_path):
     kpis = root / "01_General" / "DB_Management" / "KPIs"
     (kpis / "Current_ReadOnly").mkdir(parents=True)
     (kpis / "DB_Dashboard.html").write_text("<!doctype html>", encoding="utf-8")
-    (kpis / "Current_ReadOnly" / "DB 14.09.2026.md").write_text("# DB\n\n| a | b |", encoding="utf-8")
+    write_over(kpis / "Current_ReadOnly" / "DB 14.09.2026.md", "# DB\n\n| a | b |")
     (root / "01_General" / "Secret.txt").write_text("not this", encoding="utf-8")
     c = TestClient(create_app(Settings(repository_root=str(root), auth_mode="dev", dev_user=USER,
                                        sharepoint="memory")))
@@ -2352,7 +2364,7 @@ def test_the_register_is_put_straight_after_a_deletion_on_the_file_server(tmp_pa
     c, sp, s, q, d, fs = _approved_env(tmp_path)
     cur = q / "Current_ReadOnly" / "CRU 4 FCT Quote_Rev1.xlsx"
     md = cur.with_suffix(".md")
-    md.write_text("what it said", encoding="utf-8")
+    write_over(md, "what it said")
     assert sp.document(d["id"])["currentUncPath"] == str(cur)
 
     # a second document, whose file somebody moved rather than deleted
@@ -2492,7 +2504,7 @@ def test_an_application_asks_which_documents_are_approved(tmp_path):
     answer, and neither is anything still in work."""
     c, sp, s, q, d, fs = _approved_env(tmp_path)
     cur = q / "Current_ReadOnly" / "CRU 4 FCT Quote_Rev1.xlsx"
-    cur.with_suffix(".md").write_text("# what it says", encoding="utf-8")
+    write_over(cur.with_suffix(".md"), "# what it says")
     s.api_keys = {"k": {"name": "ai", "scopes": ["documents"], "as": "svc_ai@rh.co.il"}}
     key = {"X-DMS-Api-Key": "k"}
 
@@ -2525,13 +2537,11 @@ def test_the_rag_asks_which_markdown_to_read(tmp_path):
     c, sp, s, q, d, fs = _approved_env(tmp_path)
     cur = q / "Current_ReadOnly" / "CRU 4 FCT Quote_Rev1.xlsx"
     md = cur.with_suffix(".md")
-    md.write_text("# CRU 4 FCT Quote\n\n- Document ID: DMS-00001\n- Revision: 01\n\n---\n\nwhat it says",
-                  encoding="utf-8")
+    write_over(md, "# CRU 4 FCT Quote\n\n- Document ID: DMS-00001\n- Revision: 01\n\n---\n\nwhat it says")
     # one nobody registered, with only its own head to go by
     other = tmp_path / "Root" / "01_General" / "HR" / "Current_ReadOnly"
     other.mkdir(parents=True)
-    (other / "Policy.md").write_text("# Travel policy\n\n- Document ID: QP-7\n- Revision: 03\n\n---\n\nx",
-                                     encoding="utf-8")
+    write_over(other / "Policy.md", "# Travel policy\n\n- Document ID: QP-7\n- Revision: 03\n\n---\n\nx")
     s.api_keys = {"k": {"name": "rag", "scopes": ["documents"], "as": "svc_ai@rh.co.il"}}
     key = {"X-DMS-Api-Key": "k"}
 
@@ -2752,7 +2762,7 @@ def test_the_markdown_of_a_replaced_revision_is_removed(tmp_path):
     folder.mkdir()
     doc, md = folder / "QP-1.docx", folder / "QP-1.md"
     doc.write_bytes(b"x")
-    md.write_text("the revision that was", encoding="utf-8")
+    write_over(md, "the revision that was")
     os.chmod(md, 0o444)                                  # as the DMS writes it: read only
     _drop_markdown(str(doc))
     assert doc.exists() and not md.exists()              # the document is kept, its Markdown is not
@@ -5056,8 +5066,7 @@ def test_the_ai_container_is_streamed_per_person_and_asked_for_cheaply(tmp_path)
     c, sp, s, q, d, fs = _approved_env(tmp_path)
     cur = q / "Current_ReadOnly"
     for i in range(3):                                   # a few more documents to walk
-        (cur / f"Extra{i}.md").write_text(f"# Extra {i}\n\n- Document ID: X-{i}\n\n---\n\nbody {i}",
-                                          encoding="utf-8")
+        write_over(cur / f"Extra{i}.md", f"# Extra {i}\n\n- Document ID: X-{i}\n\n---\n\nbody {i}")
     s.api_keys = {"k": {"name": "rag", "scopes": ["documents"], "as": USER}}
     key = {"X-DMS-Api-Key": "k"}
 
@@ -5080,7 +5089,7 @@ def test_the_ai_container_is_streamed_per_person_and_asked_for_cheaply(tmp_path)
     assert again.status_code == 304 and not again.content
 
     # one document changes, and the set's tag changes with it
-    (cur / "Extra0.md").write_text("# Extra 0\n\n- Document ID: X-0\n\n---\n\nchanged", encoding="utf-8")
+    write_over(cur / "Extra0.md", "# Extra 0\n\n- Document ID: X-0\n\n---\n\nchanged")
     m2 = c.get("/api/v1/approved-documents", headers=key, params={"manifest": True, "all": True}).json()
     assert m2["etag"] != m["etag"]
     changed = c.get("/api/v1/approved-documents", headers={**key, "If-None-Match": m["etag"]},
