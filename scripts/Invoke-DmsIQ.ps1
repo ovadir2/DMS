@@ -25,11 +25,16 @@ param(
     [string]$Report = ''
 )
 $ErrorActionPreference = 'Stop'
+# The register's own words are Hebrew: a console left on the OEM code page prints them as mojibake,
+# and a report nobody can read is not evidence.
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 . "$PSScriptRoot\_DmsDefaults.ps1"
 if (-not $Url)  { $Url  = Get-DmsDefault Url }
 if (-not $Site) { $Site = Get-DmsDefault Site }
 if (-not $App)  { $App  = Get-DmsDefault App }     # ...\app\webapi
-$Root = Split-Path -Parent $App                    # the checkout itself
+$Checkout = Split-Path -Parent $App                # the checkout; never $Root, which
+                                                   # PowerShell cannot tell from $root,
+                                                   # the repository on the file server
 if (-not $Report) {
     $Report = Join-Path $env:TEMP ("DMS-IQ {0:yyyy-MM-dd HHmm}.md" -f (Get-Date))
 }
@@ -56,10 +61,10 @@ Write-Host "=== IQ of the DMS at $Url (site $Site, $App)" -ForegroundColor Cyan
 Write-Host ''
 
 Step 'IQ-01' 'The released build, with nothing changed on top' 'a clean checkout of main' {
-    $dirty = & git -C $Root status --porcelain
+    $dirty = & git -C $Checkout status --porcelain
     if ($dirty) { throw "the working tree has uncommitted changes: $(($dirty | Select-Object -First 5) -join ', ')" }
-    $commit = (& git -C $Root log -1 --format='%h %ad %s' --date=short)
-    $branch = (& git -C $Root rev-parse --abbrev-ref HEAD)
+    $commit = (& git -C $Checkout log -1 --format='%h %ad %s' --date=short)
+    $branch = (& git -C $Checkout rev-parse --abbrev-ref HEAD)
     "branch $branch, commit $commit"
 }
 
@@ -119,11 +124,11 @@ Step 'IQ-06' 'The service answers, and says which build it is' 'status ok, the r
 
 Step 'IQ-18' 'One version: the installation is the revision being validated' 'the DMS and the validation set agree' {
     $h = Invoke-RestMethod "$($Url.TrimEnd('/'))/api/health" -UseDefaultCredentials -TimeoutSec 60
-    $state = Get-Content -LiteralPath (Join-Path $Root 'docs\validation\validation.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $state = Get-Content -LiteralPath (Join-Path $Checkout 'docs\validation\validation.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     if ("$($h.softwareRevision)" -ne "$($state.softwareRevision)") {
         throw "the DMS is running software revision '$($h.softwareRevision)' and the validation set is revision '$($state.softwareRevision)'"
     }
-    $running = (& git -C $Root rev-parse --short HEAD)
+    $running = (& git -C $Checkout rev-parse --short HEAD)
     if ("$($h.version)" -ne "$running") { throw "the service is running build $($h.version), the checkout is $running - restart the DMS" }
     "software revision $($h.softwareRevision), build $($h.version), one version everywhere"
 }
@@ -140,7 +145,7 @@ Step 'IQ-07' 'The repository root, and the DMS can write in it' 'the path exists
 
 Step 'IQ-08' 'The folder tree matches the blueprint' 'every blueprint folder exists' {
     $root = Get-DmsEnvValue 'DMS_REPOSITORY_ROOT'
-    $list = Join-Path $Root 'scripts\blueprint-folders.txt'
+    $list = Join-Path $Checkout 'scripts\blueprint-folders.txt'
     $want = Get-Content -LiteralPath $list -Encoding UTF8 | Where-Object { $_.Trim() -and $_ -notmatch '<[^>]+>' }
     $missing = @($want | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root $_)) })
     if ($missing) { throw "$($missing.Count) blueprint folder(s) are missing, first: $($missing[0]) - run Update-DmsBlueprint.ps1" }
@@ -172,8 +177,13 @@ Step 'IQ-10' 'The settings the production configuration needs' 'all present (nam
 
 Step 'IQ-11' 'The SharePoint lists the DMS keeps' 'all six exist and the DMS may add to them' {
     $sp = Invoke-RestMethod "$($Url.TrimEnd('/'))/api/diagnostics/sharepoint" -UseDefaultCredentials -TimeoutSec 120
-    $bad = @($sp.lists | Where-Object { -not $_.exists -or -not $_.mayAdd })
-    if ($bad) { throw "not usable: $(($bad | ForEach-Object { $_.list }) -join ', ')" }
+    $missing = @($sp.lists | Where-Object { -not $_.exists })
+    if ($missing) { throw "not there: $(($missing | ForEach-Object { $_.list }) -join ', ')" }
+    $closed = @($sp.lists | Where-Object { -not $_.canAdd })
+    if ($closed) {
+        throw ("the DMS account may not add to: $(($closed | ForEach-Object { $_.list }) -join ', ') - " +
+               "add it to the DC Owners or DMS Service group of the site")
+    }
     "site $($sp.site), $(@($sp.lists).Count) list(s): $((($sp.lists | ForEach-Object { "$($_.list) ($($_.items))" }) -join ', '))"
 }
 
@@ -193,7 +203,13 @@ Step 'IQ-13' 'Every document type has an Approver Matrix rule' 'no type falls ba
         $rule = Invoke-RestMethod "$u/api/approver-rule?documentType=$([uri]::EscapeDataString($t))" -UseDefaultCredentials -TimeoutSec 60
         if ($rule.fallback -or (-not $rule.mandatory -and -not $rule.final)) { $without += $t }
     }
-    if ($without) { throw "no active rule for: $($without -join ', ') - Document Control fills the Approver Matrix" }
+    if ($without) {
+        $where = Join-Path $env:TEMP ("DMS-types-without-a-rule {0:yyyy-MM-dd HHmm}.txt" -f (Get-Date))
+        $without | Set-Content -LiteralPath $where -Encoding UTF8
+        throw ("$($without.Count) of $($types.Count) document type(s) have no active rule, so a document of " +
+               "those types goes to the DMS super users instead of to the people who should approve it. " +
+               "Document Control fills the Approver Matrix; the list is in $where")
+    }
     "$($types.Count) document type(s), each with an active rule"
 }
 
@@ -227,7 +243,7 @@ $out += "|---|---|"
 $out += "| Executed | $(Get-Date -Format 'yyyy-MM-dd HH:mm') |"
 $out += "| By | $env:USERDOMAIN\$env:USERNAME on $env:COMPUTERNAME |"
 $out += "| System | $Url (IIS site $Site, $App) |"
-$out += "| Software revision | $((Get-Content -LiteralPath (Join-Path $Root 'docs\validation\validation.json') -Raw -Encoding UTF8 | ConvertFrom-Json).softwareRevision) |"
+$out += "| Software revision | $((Get-Content -LiteralPath (Join-Path $Checkout 'docs\validation\validation.json') -Raw -Encoding UTF8 | ConvertFrom-Json).softwareRevision) |"
 $out += "| Result | $pass of $($steps.Count) automated step(s) passed, $fail failed |"
 $out += ""
 $out += "## Automated steps"

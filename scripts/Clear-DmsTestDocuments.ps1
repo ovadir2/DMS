@@ -31,6 +31,9 @@ param(
     [switch]$Apply
 )
 $ErrorActionPreference = 'Stop'
+# The register's own words are Hebrew: a console left on the OEM code page prints them as mojibake,
+# and a report nobody can read is not evidence.
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 . "$PSScriptRoot\_DmsDefaults.ps1"
 if (-not $Url) { $Url = Get-DmsDefault Url }
 $headers = @{}

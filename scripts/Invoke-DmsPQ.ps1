@@ -29,10 +29,15 @@ param(
     [int]$MaxSeconds = 5
 )
 $ErrorActionPreference = 'Stop'
+# The register's own words are Hebrew: a console left on the OEM code page prints them as mojibake,
+# and a report nobody can read is not evidence.
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 . "$PSScriptRoot\_DmsDefaults.ps1"
 if (-not $Url) { $Url = Get-DmsDefault Url }
 if (-not $App) { $App = Get-DmsDefault App }       # ...\app\webapi
-$Root = Split-Path -Parent $App                    # the checkout itself
+$Checkout = Split-Path -Parent $App                # the checkout; never $Root, which
+                                                   # PowerShell cannot tell from $root,
+                                                   # the repository on the file server
 if (-not $Report) { $Report = Join-Path $env:TEMP ("DMS-PQ {0:yyyy-MM-dd} to {1:yyyy-MM-dd}.md" -f $From, $To) }
 $u = $Url.TrimEnd('/')
 
@@ -49,7 +54,7 @@ function Hours($a, $b) {
 Write-Host "=== PQ of the DMS at $u, $($From.ToString('yyyy-MM-dd')) to $($To.ToString('yyyy-MM-dd'))" -ForegroundColor Cyan
 $health = Call '/api/health'
 Write-Host "  build $($health.version), software revision $($health.softwareRevision) ($($health.validationStatus))"
-$state = Get-Content -LiteralPath (Join-Path $Root 'docs\validation\validation.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$state = Get-Content -LiteralPath (Join-Path $Checkout 'docs\validation\validation.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 if ("$($health.softwareRevision)" -ne "$($state.softwareRevision)") {
     Write-Host ("  the DMS ran revision $($health.softwareRevision) and the validation set is revision " +
                 "$($state.softwareRevision): the report records both, and the difference is a deviation.") -ForegroundColor Yellow

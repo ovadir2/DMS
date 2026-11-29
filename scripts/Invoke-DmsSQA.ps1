@@ -26,9 +26,14 @@ param(
     [switch]$InstallTestTools
 )
 $ErrorActionPreference = 'Stop'
+# The register's own words are Hebrew: a console left on the OEM code page prints them as mojibake,
+# and a report nobody can read is not evidence.
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 . "$PSScriptRoot\_DmsDefaults.ps1"
 if (-not $App) { $App = Get-DmsDefault App }       # ...\app\webapi
-$Root = Split-Path -Parent $App                    # the checkout itself
+$Checkout = Split-Path -Parent $App                # the checkout; never $Root, which
+                                                   # PowerShell cannot tell from $root,
+                                                   # the repository on the file server
 if (-not $Report) { $Report = Join-Path $env:TEMP ("DMS-SQA {0:yyyy-MM-dd HHmm}.md" -f (Get-Date)) }
 $py = Join-Path $App '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $py)) { throw "The DMS python was not found: $py" }
@@ -58,16 +63,16 @@ function Check([string]$Id, [string]$What, [string]$Expected, [scriptblock]$Body
     if ("$found".Trim()) { Write-Host "         $found" -ForegroundColor DarkGray }
 }
 
-$state = Get-Content -LiteralPath (Join-Path $Root 'docs\validation\validation.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-$commit = (& git -C $Root log -1 --format='%h %ad %s' --date=short)
+$state = Get-Content -LiteralPath (Join-Path $Checkout 'docs\validation\validation.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$commit = (& git -C $Checkout log -1 --format='%h %ad %s' --date=short)
 Write-Host "=== SQA of $App" -ForegroundColor Cyan
 Write-Host "    software revision $($state.softwareRevision), commit $commit"
 Write-Host ''
 
 Check 'SQA-R1' 'The working tree is the committed build' 'clean, and pushed' {
-    $dirty = & git -C $Root status --porcelain
+    $dirty = & git -C $Checkout status --porcelain
     if ($dirty) { throw "uncommitted changes: $(($dirty | Select-Object -First 5) -join ', ')" }
-    $ahead = & git -C $Root rev-list --count '@{u}..HEAD' 2>$null
+    $ahead = & git -C $Checkout rev-list --count '@{u}..HEAD' 2>$null
     if ($ahead -and [int]$ahead -gt 0) { throw "$ahead commit(s) not pushed" }
     "clean, $commit"
 }

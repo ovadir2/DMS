@@ -27,17 +27,22 @@ param(
     [switch]$KeepData
 )
 $ErrorActionPreference = 'Stop'
+# The register's own words are Hebrew: a console left on the OEM code page prints them as mojibake,
+# and a report nobody can read is not evidence.
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 . "$PSScriptRoot\_DmsDefaults.ps1"
 if (-not $Url) { $Url = Get-DmsDefault Url }
 if (-not $App) { $App = Get-DmsDefault App }       # ...\app\webapi
-$Root = Split-Path -Parent $App                    # the checkout itself
+$Checkout = Split-Path -Parent $App                # the checkout; never $Root, which
+                                                   # PowerShell cannot tell from $root,
+                                                   # the repository on the file server
 if (-not $Report) { $Report = Join-Path $env:TEMP ("DMS-OQ {0:yyyy-MM-dd HHmm}.md" -f (Get-Date)) }
 
-$protocol = Join-Path $Root 'docs\validation\VAL-003-OQ-Protocol.md'
+$protocol = Join-Path $Checkout 'docs\validation\VAL-003-OQ-Protocol.md'
 if (-not (Test-Path -LiteralPath $protocol)) { throw "The OQ protocol is not here: $protocol" }
 
 # One version for the whole validation: qualify the revision the set is written for, or say so and stop.
-$state = Get-Content -LiteralPath (Join-Path $Root 'docs\validation\validation.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$state = Get-Content -LiteralPath (Join-Path $Checkout 'docs\validation\validation.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $health = Invoke-RestMethod "$($Url.TrimEnd('/'))/api/health" -UseDefaultCredentials -TimeoutSec 60
 if ("$($health.softwareRevision)" -ne "$($state.softwareRevision)") {
     throw ("The DMS is running software revision '$($health.softwareRevision)' and the validation set is " +

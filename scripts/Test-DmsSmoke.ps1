@@ -57,7 +57,8 @@
     ever sends a test document to the people the Matrix names.
 
 .PARAMETER DocumentArea
-    The area they are registered under (default מערכות מידע), checked the same way.
+    The area they are registered under. Left out: מערכות מידע where the register has it, else the first area
+    it offers - the areas are the company's own words and are not the same in every installation.
 
 .PARAMETER Approver
     Who the document is sent to. It cannot be the person the walk runs as, and - without -AnyPerson - it is
@@ -77,7 +78,7 @@ param(
     [string]$Approver = '',
     [string]$Folder = '01_General\IT\DMS-Selftest',
     [string[]]$DocumentType = @(),
-    [string]$DocumentArea = 'מערכות מידע',
+    [string]$DocumentArea = '',
     [string]$Delegate = '',
     [string]$ShareWith = '',
     [string]$ShareCustomer = '',
@@ -87,6 +88,9 @@ param(
     [switch]$Clean
 )
 $ErrorActionPreference = 'Stop'
+# The register's own words are Hebrew: a console left on the OEM code page prints them as mojibake,
+# and a report nobody can read is not evidence.
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 # The walk is a walk through the real DMS: every approval, delegation and share it asks for really goes out.
 # So it works with the DMS's own test accounts and nobody else, unless somebody says otherwise (-AnyPerson).
 $TestAccounts = @('dms-lab', 'roneno')
@@ -288,11 +292,21 @@ if (-not $DocumentType) {
 }
 foreach ($t in $DocumentType) {
     if ($types -and ($types -notcontains $t)) {
-        throw "the register has no document type '$t'. It offers: $($types -join ', ')"
+        $where = Join-Path $env:TEMP 'DMS-document-types.txt'
+        $types | Set-Content -LiteralPath $where -Encoding UTF8
+        throw "the register has no document type '$t'. The $($types.Count) it offers are in $where"
     }
 }
-if ($options.DocumentArea -and ($options.DocumentArea -notcontains $DocumentArea)) {
-    throw "the register has no area '$DocumentArea'. It offers: $($options.DocumentArea -join ', ')"
+# The areas are this company's own words, and they are not the same in every installation: the walk takes
+# the one it is given, else the register's own - never a name written into a script years ago.
+$areas = @($options.DocumentArea)
+if (-not $DocumentArea) {
+    $DocumentArea = if ($areas -contains 'מערכות מידע') { 'מערכות מידע' } elseif ($areas) { $areas[0] } else { '' }
+}
+if ($areas -and ($areas -notcontains $DocumentArea)) {
+    $where = Join-Path $env:TEMP 'DMS-areas.txt'
+    $areas | Set-Content -LiteralPath $where -Encoding UTF8
+    throw "the register has no area '$DocumentArea'. The $($areas.Count) it offers are in $where"
 }
 $script:typeAt = 0
 function Next-DmsType {
