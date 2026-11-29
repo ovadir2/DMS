@@ -81,13 +81,18 @@ if (-not $KeepData) {
     & (Join-Path $PSScriptRoot 'Test-DmsSmoke.ps1') -Url $Url -Clean | Out-Null
 }
 
-# Which requirements the walk proved, and which it did not: its own lines say so.
+# Which requirements the walk proved, and which it did not. Its report holds one line per check with its
+# id and PASS / FAIL / SKIP; the console shows an id only where something went wrong, so reading the
+# console left every step "awaiting a witness" even after a green walk.
 $proved = @{}
-foreach ($line in ($walk -split "`r?`n")) {
-    if ($line -match '(REQ-P\d+)') {
-        $id = $Matches[1]
-        $state = if ($line -match 'FAIL') { 'FAIL' } elseif ($line -match 'SKIP') { 'SKIP' } else { 'PASS' }
-        if (-not $proved.ContainsKey($id) -or $state -eq 'FAIL') { $proved[$id] = $state }
+$said = if (Test-Path -LiteralPath $walkReport) { Get-Content -LiteralPath $walkReport -Encoding UTF8 } else { $walk -split "`r?`n" }
+foreach ($line in $said) {
+    # "  PASS REQ-P03     the DMS knows who is calling" - the state is the first word of the line
+    if ($line -match '^\s*(PASS|FAIL|SKIP)\s+(REQ-P[\d/P]+)') {
+        $state, $ids = $Matches[1], $Matches[2]
+        foreach ($id in ([regex]::Matches($ids, 'P\d+') | ForEach-Object { 'REQ-' + $_.Value })) {
+            if (-not $proved.ContainsKey($id) -or $state -eq 'FAIL') { $proved[$id] = $state }
+        }
     }
 }
 

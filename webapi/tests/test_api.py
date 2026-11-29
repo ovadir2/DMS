@@ -2702,6 +2702,18 @@ def test_a_super_user_acting_as_someone_is_told_why_they_are_refused(tmp_path):
     assert "acting as roneno@rh.co.il" in r.text and "stop acting" in r.text
 
 
+def test_every_json_answer_says_it_is_utf8(tmp_path):
+    """Windows PowerShell 5.1 reads a JSON answer without a charset as Latin-1, so the register's own
+    Hebrew came back as mojibake - and a script that asked the DMS for a document type and handed it
+    straight back matched nothing. That is how the Approver Matrix looked empty to the IQ and to the walk
+    while all sixteen rules were there."""
+    c = TestClient(create_app(Settings(repository_root=str(tmp_path), auth_mode="dev", dev_user=USER,
+                                       sharepoint="memory")))
+    for path in ("/api/health", "/api/client-config", "/api/options", "/api/documents"):
+        kind = c.get(path).headers["content-type"]
+        assert kind == "application/json; charset=utf-8", (path, kind)
+
+
 def test_the_page_is_never_cached(tmp_path):
     """The page is the whole application: a browser holding yesterday's copy shows a DMS that behaves by
     yesterday's rules, which looks exactly like a change that was never installed."""

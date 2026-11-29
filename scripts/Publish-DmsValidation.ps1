@@ -95,7 +95,15 @@ function Send-File($path, $where, $extra) {
 Write-Host "=== The DMS validation set, revision $Revision" -ForegroundColor Cyan
 $here = Join-Path $root $Folder
 if (-not (Test-Path -LiteralPath $here)) {
-    throw "The folder $here does not exist. Run .\scripts\Update-DmsBlueprint.ps1 first."
+    # It is a blueprint folder, so the DMS may make it - and a validation set that stops because one
+    # folder is not there yet is a step somebody has to remember instead of a step that happens.
+    Write-Host "  $here does not exist yet - asking the DMS to make it" -ForegroundColor DarkGray
+    if (-not $Apply) { Write-Host "  (it will be made when you run this with -Apply)" -ForegroundColor DarkGray }
+    else {
+        $parent = Split-Path $here -Parent
+        try { Call POST '/api/folders' @{ parent = $parent; name = (Split-Path $here -Leaf) } | Out-Null }
+        catch { throw "the folder $here could not be made: $(Why $_). Run .\scripts\Update-DmsBlueprint.ps1" }
+    }
 }
 
 $build = Join-Path $env:TEMP ("DMS-Validation-Rev{0}-{1:yyyyMMddHHmm}" -f $Revision, (Get-Date))

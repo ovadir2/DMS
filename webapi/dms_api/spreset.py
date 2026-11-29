@@ -128,7 +128,9 @@ def clear_documents(sp: SharePoint, where: str, *, write: bool = False, say=lamb
     if len(key) < 4:
         raise ValueError("Name the folder whose documents are to be removed")
     url = sp._list(REGISTER)                                                       # noqa: SLF001
-    rows, page = [], f"{url}/items?$select=Id,DocumentID,WorkingUncPath,CurrentUncPath&$top=500"
+    # Only the fields every register has: the id of the document is a column whose internal name differs
+    # from site to site (this one has none called DocumentID), and asking for it fails the whole read.
+    rows, page = [], f"{url}/items?$select=Id,Title,WorkingUncPath,CurrentUncPath&$top=500"
     while page:
         got = sp._call("GET", page)                                                # noqa: SLF001
         rows.extend(got.get("value", []))
@@ -137,7 +139,7 @@ def clear_documents(sp: SharePoint, where: str, *, write: bool = False, say=lamb
     say(f"  {REGISTER:<28} {len(mine)} of {len(rows)} row(s) under {where}")
     removed, failed = 0, ""
     for r in mine:
-        say(f"    {r.get('DocumentID') or r['Id']}" + ("" if write else " (would be removed)"))
+        say(f"    {r.get('Title') or r['Id']}" + ("" if write else " (would be removed)"))
         if not write:
             continue
         try:
@@ -145,7 +147,7 @@ def clear_documents(sp: SharePoint, where: str, *, write: bool = False, say=lamb
             removed += 1
         except SharePointError as e:
             failed = str(e)
-            say(f"    {r.get('DocumentID') or r['Id']}: {str(e)[:160]}")
+            say(f"    {r.get('Title') or r['Id']}: {str(e)[:160]}")
     return {"list": REGISTER, "found": len(mine), "removed": removed, "error": failed}
 
 

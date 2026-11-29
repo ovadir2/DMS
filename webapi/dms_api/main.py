@@ -261,6 +261,13 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         repository as it was an hour ago - and on a new address (dms.rh.tech beside dms-pilot.rh.tech) the two
         caches are separate, so the same DMS appeared to hold different customers in each."""
         response = await call_next(request)
+        # Say that the answer is UTF-8. Without the charset Windows PowerShell 5.1 reads a JSON answer as
+        # Latin-1, and the register's own words come back as mojibake - so a script that asks the DMS for
+        # a document type and gives it straight back finds nothing, which is how the Approver Matrix
+        # looked empty from the IQ and the walk while the rules were there all along.
+        kind = response.headers.get("content-type", "")
+        if kind.startswith("application/json") and "charset" not in kind.lower():
+            response.headers["content-type"] = "application/json; charset=utf-8"
         if request.url.path.startswith(("/api/", "/dms/")) and "cache-control" not in response.headers:
             response.headers["Cache-Control"] = "no-store, must-revalidate"
             response.headers["Pragma"] = "no-cache"
