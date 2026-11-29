@@ -108,9 +108,17 @@ if (-not (Test-Path -LiteralPath $here)) {
 
 $build = Join-Path $env:TEMP ("DMS-Validation-Rev{0}-{1:yyyyMMddHHmm}" -f $Revision, (Get-Date))
 Push-Location $App
-try { $made = & $py -m dms_api.validation_docs $build --revision $Revision 2>&1 } finally { Pop-Location }
+$was = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'        # the builder's own words are the message, not a PowerShell error
+try { $made = & $py -m dms_api.validation_docs $build --revision $Revision 2>&1 }
+finally { $ErrorActionPreference = $was; Pop-Location }
 # ...and the reports of the runs: a protocol without its signed report is half the evidence, and a report
 # left in a temp folder is no evidence at all. The newest of each stage is taken.
+if ((Get-ChildItem -LiteralPath $build -File -ErrorAction SilentlyContinue).Count -eq 0) {
+    throw ("nothing was built in $build. The builder said:`n$(($made | Out-String).Trim())`n`n" +
+           "Usually python-docx is not installed in the DMS environment. This puts it there:`n" +
+           "  `"$py`" -m pip install -r `"$(Join-Path $App 'requirements.txt')`"")
+}
 if (-not $NoReports) {
     if (-not $ReportsFrom) { $ReportsFrom = $env:TEMP }
     $stages = [ordered]@{

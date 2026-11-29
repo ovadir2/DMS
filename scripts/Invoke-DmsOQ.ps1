@@ -101,7 +101,13 @@ $rows = @()
 foreach ($line in (Get-Content -LiteralPath $protocol -Encoding UTF8)) {
     if ($line -notmatch '^\|\s*(OQ-\d+)\s*\|') { continue }
     $cells = ($line.Trim().Trim('|') -split '\|') | ForEach-Object { $_.Trim() }
-    $ids = [regex]::Matches($cells[3], 'REQ-P\d+') | ForEach-Object { $_.Value }
+    # | # | SRS | Function | Expected | Evidence | P/F | - the evidence is the one before the verdict,
+    # whatever columns the protocol grows. Reading it by position is how a green walk came out as 29
+    # steps "awaiting a witness" after the SRS column was added.
+    $evidence = $cells[$cells.Count - 2]
+    $what = if ($cells.Count -ge 6) { $cells[2] } else { $cells[1] }
+    $expected = if ($cells.Count -ge 6) { $cells[3] } else { $cells[2] }
+    $ids = [regex]::Matches($evidence, 'REQ-P\d+') | ForEach-Object { $_.Value }
     $state = 'WITNESS'                      # a step a person judges, unless a requirement answers for it
     $saw = @()
     foreach ($id in $ids) {
@@ -111,10 +117,10 @@ foreach ($line in (Get-Content -LiteralPath $protocol -Encoding UTF8)) {
         elseif ($one -eq 'PASS' -and $state -ne 'FAIL') { $state = 'PASS' }
         elseif ($one -eq 'SKIP' -and $state -notin @('PASS','FAIL')) { $state = 'SKIPPED' }
     }
-    if ($cells[3] -match 'automated' -and $suite.Ran -and $suite.Failed -eq 0 -and $state -eq 'WITNESS') {
+    if ($evidence -match 'automated' -and $suite.Ran -and $suite.Failed -eq 0 -and $state -eq 'WITNESS') {
         $state = 'PASS'; $saw += 'automated suite'
     }
-    $rows += [pscustomobject]@{ Id = $cells[0]; What = $cells[1]; Expected = $cells[2]
+    $rows += [pscustomobject]@{ Id = $cells[0]; What = $what; Expected = $expected
                                 Evidence = (($saw -join ', ')); Result = $state }
 }
 

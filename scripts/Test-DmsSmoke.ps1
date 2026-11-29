@@ -375,8 +375,11 @@ Check 'REQ-P36' "the file moved to Submitted" {
     # run by hand from the page. The walk asks for a pass rather than waiting out a clock it cannot see,
     # and only then waits - so a failure here means the move itself did not happen, not that it was slow.
     $ran = ''
+    $keep = $script:headers
+    $script:headers = @{}                      # as the real account: only a super user may run the pass
     try { $ran = " (asked the DMS to move files: $((Call POST '/api/file-service/run' @{} $null) | ConvertTo-Json -Compress))" }
     catch { $ran = " (the DMS refused to run the file service now: $(Why $_))" }
+    finally { $script:headers = $keep }
     foreach ($try in 1..10) {
         if ((Test-Path $sub) -and @(Get-ChildItem $sub -File -ErrorAction SilentlyContinue).Count -ge 1) {
             return "$(@(Get-ChildItem $sub -File).Count) in Submitted after $($try * 3)s" }
