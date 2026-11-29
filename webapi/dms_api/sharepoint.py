@@ -231,18 +231,41 @@ class SharePoint:
         r = self._call("GET", f"{self._list(REGISTER)}/fields/getbyinternalnameortitle('{field}')?$select=Choices")
         return list(r.get("Choices") or [])
 
+    def matrix_rows(self, refresh: bool = False) -> list[dict]:
+        """Every row of the Approver Matrix, as it is. Read whole and matched here rather than asked for
+        one type at a time with a filter: a filter on a Hebrew choice value is the kind of thing that
+        quietly matches nothing, and then every document goes to the super users and the page shows no
+        sign of it. Sixteen rows cost nothing to read, and they are kept as briefly as the register is."""
+        if not refresh and getattr(self, "_matrix_cache", None) and self._matrix_cache[1] > time.time():
+            return self._matrix_cache[0]
+        url = (f"{self._list(MATRIX)}/items?$select=Id,DocumentType,IsActive,MandatoryApprovers/EMail,"
+               f"FinalApprover/EMail&$expand=MandatoryApprovers,FinalApprover&$top=500")
+        rows = []
+        for r in self._call("GET", url).get("value", []):
+            rows.append({"id": r.get("Id"), "type": (r.get("DocumentType") or "").strip(),
+                         "active": bool(r.get("IsActive")),
+                         "mandatory": [(u.get("EMail") or "").lower()
+                                       for u in (r.get("MandatoryApprovers") or []) if u.get("EMail")],
+                         "final": ((r.get("FinalApprover") or {}).get("EMail") or "").lower() or None})
+        self._matrix_cache = (rows, time.time() + self.s.register_cache_seconds)
+        return rows
+
+    @staticmethod
+    def _same_type(a: str, b: str) -> bool:
+        """The same document type, whoever typed it: spaces, case and the odd stray space around a slash."""
+        tidy = lambda x: " ".join((x or "").split()).replace(" / ", "/").casefold()   # noqa: E731
+        return tidy(a) == tidy(b)
+
     def approver_rule(self, document_type: str) -> dict | None:
         """The active Approver Matrix rule for a document type: {mandatory: [emails], final: email}."""
-        t = document_type.replace("'", "''")
-        url = (f"{self._list(MATRIX)}/items?$select=Id,DocumentType,IsActive,MandatoryApprovers/EMail,FinalApprover/EMail"
-               f"&$expand=MandatoryApprovers,FinalApprover&$filter=DocumentType eq '{t}' and IsActive eq 1&$top=1")
-        rows = self._call("GET", url).get("value", [])
+        rows = [r for r in self.matrix_rows() if self._same_type(r["type"], document_type)]
         if not rows:
             return None
-        r = rows[0]
-        mandatory = [(u.get("EMail") or "").lower() for u in (r.get("MandatoryApprovers") or []) if u.get("EMail")]
-        final = ((r.get("FinalApprover") or {}).get("EMail") or "").lower() or None
-        return {"mandatory": mandatory, "final": final}
+        active = [r for r in rows if r["active"]] or rows      # a rule nobody ticked is still their rule
+        r = active[0]
+        if not r["mandatory"] and not r["final"]:
+            return None                                        # a row with nobody on it is not a rule
+        return {"mandatory": r["mandatory"], "final": r["final"]}
 
     def people(self, q: str) -> list[dict]:
         """Users in the directory matching q (SharePoint people picker): [{email, name}]."""

@@ -74,6 +74,7 @@ class Settings:
     allowed_origins: list[str] = field(default_factory=list)
     document_id_prefix: str = "DMS"
     register_cache_seconds: int = 30
+    warm_cache: bool = True                 # read the register ahead, so a page never waits for SharePoint
     customers_folder: str = "02_Customers"  # under the root: one folder per customer
     ocr: bool = True                        # read a scan with Tesseract when nothing else can (DMS_OCR=0 off)
     ocr_languages: str = "heb+eng"          # the Tesseract language data installed on the server
@@ -195,6 +196,7 @@ class Settings:
             allowed_origins=[o.strip() for o in e("DMS_ALLOWED_ORIGINS", "").split(",") if o.strip()],
             document_id_prefix=e("DMS_DOCUMENT_ID_PREFIX", "DMS"),
             register_cache_seconds=int(e("DMS_REGISTER_CACHE_SECONDS", "30")),
+            warm_cache=e("DMS_WARM_CACHE", "1").strip().lower() not in ("0", "false", "no", "off"),
             customers_folder=e("DMS_CUSTOMERS_FOLDER", "02_Customers"),
             ocr=e("DMS_OCR", "1").strip().lower() not in ("0", "false", "no", "off"),
             ocr_languages=e("DMS_OCR_LANGUAGES", "heb+eng").strip() or "heb+eng",

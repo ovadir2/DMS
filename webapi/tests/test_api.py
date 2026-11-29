@@ -1501,6 +1501,28 @@ def test_rag_tool_answers_and_is_audited(env):
     assert rows[0]["details"].startswith("ai-rag") and "Sources: QP-11.0 | 3.1 Shipping" in rows[0]["details"]
 
 
+def test_the_matrix_is_read_whole_and_matched_here(tmp_path):
+    """IQ-13 on the server: sixteen rules in the Approver Matrix and the DMS found none of them, so every
+    document went to the super users and the page gave no sign of it. A filter on a Hebrew choice value is
+    the kind of thing that quietly matches nothing. The matrix is read whole and matched here - by the
+    type, whoever typed it - and a row with nobody on it is not a rule."""
+    from dms_api.sharepoint import SharePoint
+
+    rows = [{"id": 1, "type": " נוהל ", "active": True, "mandatory": ["a@rh.co.il"], "final": "b@rh.co.il"},
+            {"id": 2, "type": "ECO / ECN", "active": True, "mandatory": [], "final": "c@rh.co.il"},
+            {"id": 3, "type": "Empty", "active": True, "mandatory": [], "final": None},
+            {"id": 4, "type": "Old", "active": False, "mandatory": ["d@rh.co.il"], "final": None}]
+    sp = SharePoint.__new__(SharePoint)
+    sp.matrix_rows = lambda refresh=False: rows                      # the list as SharePoint really answers
+
+    assert sp.approver_rule("נוהל")["final"] == "b@rh.co.il"          # the spaces around it are not the type
+    assert sp.approver_rule("ECO/ECN")["final"] == "c@rh.co.il"       # nor is the space around the slash
+    assert sp.approver_rule("eco / ecn")["final"] == "c@rh.co.il"
+    assert sp.approver_rule("Empty") is None                          # a row with nobody on it is not a rule
+    assert sp.approver_rule("Old")["mandatory"] == ["d@rh.co.il"]     # a rule nobody ticked is still theirs
+    assert sp.approver_rule("A type nobody wrote down") is None
+
+
 def test_type_without_matrix_rule_goes_to_the_super_user(tmp_path):
     c, sp, s, d = _approvals_env(tmp_path, None, admins=[USER])
     a = c.get("/api/approvals").json()

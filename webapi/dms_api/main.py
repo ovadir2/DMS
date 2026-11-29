@@ -216,6 +216,8 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         exchange_expiry.start(app.state.sp, s)
         from . import candidate_retention
         candidate_retention.start(app.state.sp, s)
+        from . import cache_warm
+        cache_warm.start(app.state.sp, s)
     app.state.ai = ai or OpenWebUI(s)
     app.state.rag = RagTools(s)
     from .filelinker import FileLinker
