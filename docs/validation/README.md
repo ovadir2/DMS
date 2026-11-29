@@ -42,7 +42,7 @@ they are never apart.
    add the row to **VAL-007**, and revise the documents the assessment named.
 5. Deploy, then run `scripts\Invoke-DmsIQ.ps1` against the new build.
 6. Publish: `scripts\Publish-DmsValidation.ps1 -Apply`. Each document becomes the next revision of its own
-   record in `01_General\Quality and Standards\DMS_Validation`; the DMS moves the revision it replaces to
+   record in `01_General\Quality\DMS_Validation`; the DMS moves the revision it replaces to
    `Obsolete_ReadOnly`, exactly as it does for any controlled document.
 
 ## What is released into the DMS
@@ -63,7 +63,7 @@ in `Current_ReadOnly`; the revision it replaced is in `Obsolete_ReadOnly` beside
 
 ## Where the documents live in the DMS
 
-`01_General\Quality and Standards\DMS_Validation` - a blueprint folder, so it cannot be renamed or deleted
+`01_General\Quality\DMS_Validation` - a blueprint folder, so it cannot be renamed or deleted
 from the page. The revision in force is the one in its `Current_ReadOnly`, read only, with the rh logo, the
 document number and the revision on every page.
 

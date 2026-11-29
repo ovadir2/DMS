@@ -34,7 +34,7 @@
 param(
     [string]$Url = '',
     [string]$App = '',
-    [string]$Folder = '01_General\Quality and Standards\DMS_Validation',
+    [string]$Folder = '01_General\Quality\DMS_Validation',
     [string]$Revision = '',
     [string[]]$Approver = @(),
     [string]$ReportsFrom = '',

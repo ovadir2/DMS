@@ -107,7 +107,16 @@ MANAGEMENT["Production_Engineering"] = ("Production engineering", "הנדסת י
     "Configuration": ("Configuration", "ניהול תצורה", {}, "What is in force, and what changed", "מה בתוקף ומה השתנה"),
     "Opex": ("Opex", "הוצאות תפעול", {}, "Operating cost and continuous improvement", "עלות תפעול ושיפור מתמיד")}),
     "Process engineering, configuration, operating cost", "הנדסת תהליך, ניהול תצורה, עלות תפעול")
-MANAGEMENT["Quality"] = ("Quality", "איכות", {}, "The quality of what is made", "האיכות של מה שמיוצר")
+# One folder of Quality is the DMS's own: the validation of the DMS itself - the specification, the SQA,
+# the protocols and the signed reports - is a controlled document set like any other, and it is kept where
+# QA keeps its records. Each revision of the software is a revision of these, released into their
+# Current_ReadOnly, and the revision it replaces moves to Obsolete_ReadOnly beside it.
+MANAGEMENT["Quality"] = ("Quality", "איכות", N({
+    "DMS_Validation": ("DMS validation", "ולידציה של ה-DMS", {},
+                       "The validation of the DMS itself: specification, SQA, protocols, signed reports - "
+                       "one revision per software revision",
+                       "הוולידציה של ה-DMS עצמו: מפרט, SQA, פרוטוקולים ודוחות חתומים, גרסה לכל גרסת תוכנה")}),
+                         "The quality of what is made", "האיכות של מה שמיוצר")
 MANAGEMENT["Supply_Chain"] = ("Supply chain", "שרשרת אספקה", N({
     "Purchasing": ("Purchasing", "רכש", {}, "Suppliers, orders, prices", "ספקים, הזמנות, מחירים"),
     "Planning_logistic": ("Planning and logistics", "תכנון ולוגיסטיקה", {}, "Planning, forecasts, shipping", "תכנון, תחזיות, משלוחים")}),
@@ -179,15 +188,7 @@ MANAGEMENT["Supply_chain"] = ("Supply chain", "שרשרת אספקה", N({"Plann
 # Quality and Standards is a department of the skeleton; what people arrange inside it is theirs. Those
 # folders used to be part of the blueprint, which made them grey - not to be renamed or deleted by anyone -
 # and that is not what they are.
-# One folder in Quality and Standards is the DMS's own: the validation of the DMS itself - the plan, the
-# protocols and the signed reports - is a controlled document set like any other, and it is kept where the
-# quality documents are. Each revision of the software is a revision of these, released into their
-# Current_ReadOnly, and the revision it replaces moves to Obsolete_ReadOnly beside it.
-MANAGEMENT["Quality and Standards"] = ("Quality and standards", "איכות ותקנים", N({
-    "DMS_Validation": ("DMS validation", "ולידציה של ה-DMS", {},
-                       "The validation of the DMS itself: plan, protocols, signed reports, one revision "
-                       "per software revision",
-                       "הוולידציה של ה-DMS עצמו: תוכנית, פרוטוקולים ודוחות חתומים, גרסה לכל גרסת תוכנה")}),
+MANAGEMENT["Quality and Standards"] = ("Quality and standards", "איכות ותקנים", {},
                                        "Company quality procedures and standards", "נהלי האיכות והתקנים של החברה")
 
 # Every department measures itself, and the numbers belong where the work is: one KPIs folder in each, so a
