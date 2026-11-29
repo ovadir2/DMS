@@ -4737,6 +4737,33 @@ def test_no_secret_is_committed_and_an_example_is_not_a_secret():
     assert secrets_check.NOT_A_SECRET.search(documented) and secrets_check.NOT_A_SECRET.search(cut_short)
 
 
+def test_every_endpoint_a_script_calls_exists():
+    """A script that posts to /api/files when the endpoint is /api/files/upload gets "Not Found" fifteen
+    times and publishes nothing - which is exactly what the validation set did on its first run. Every
+    plain /api/... path the scripts name is checked against the routes the DMS really has."""
+    import glob
+    import re as _re
+    app = create_app(Settings(repository_root=str(os.getcwd()), auth_mode="dev", dev_user=USER,
+                              sharepoint="memory"))
+    routes = {r.path for r in app.routes if hasattr(r, "path")}
+    # a route with a parameter: /api/documents/{item_id}/submit -> ('api','documents','*','submit')
+    shapes = {tuple("*" if p.startswith("{") else p for p in r.strip("/").split("/")) for r in routes}
+
+    bad, here = [], os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for path in sorted(glob.glob(os.path.join(here, "..", "scripts", "*.ps1"))):
+        text = open(path, encoding="utf-8-sig").read()
+        for raw in _re.findall(r"[\"'](/api/[A-Za-z0-9/_.\-]*)", text):
+            asked = raw.split("?")[0].rstrip("/")
+            if not asked or asked == "/api":
+                continue
+            parts = tuple(asked.strip("/").split("/"))
+            ok = any(len(shape) == len(parts) and all(a == b or a == "*" for a, b in zip(shape, parts))
+                     for shape in shapes)
+            if not ok:
+                bad.append(f"{os.path.basename(path)}: {asked}")
+    assert not bad, "a script calls an endpoint the DMS does not have:\n" + "\n".join(sorted(set(bad)))
+
+
 def test_no_script_adds_webapi_to_the_app_folder_again():
     """Get-DmsDefault App already answers ...\\app\\webapi. A script that joins "webapi\\" onto it looks
     for C:\\DMS-Pilot\\app\\webapi\\webapi and stops on its first line - which is exactly how the SQA run

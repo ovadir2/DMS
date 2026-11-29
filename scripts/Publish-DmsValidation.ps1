@@ -88,7 +88,7 @@ function Send-File($path, $where, $extra) {
               "Content-Type: application/octet-stream$nl$nl")
     $enc = [Text.Encoding]::UTF8
     $bytes = $enc.GetBytes($head) + [IO.File]::ReadAllBytes($path) + $enc.GetBytes("$nl--$b--$nl")
-    return Invoke-RestMethod -Uri "$($Url.TrimEnd('/'))/api/files" -Method POST -UseDefaultCredentials `
+    return Invoke-RestMethod -Uri "$($Url.TrimEnd('/'))/api/files/upload" -Method POST -UseDefaultCredentials `
                -ContentType "multipart/form-data; boundary=$b" -Body $bytes -TimeoutSec 300
 }
 
