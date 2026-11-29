@@ -30,6 +30,8 @@ I = inspection. Risk: H / M / L.
 | SRS-105 | Nothing can be added, renamed or deleted from the page inside a DMS-kept folder: a workflow folder, a skeleton, a customer's Shared folder or an HR archive | H | T | OQ-24 | OQ-24: automated |
 | SRS-106 | Each department has one KPIs folder, known to the DMS as such | L | W | OQ-27 | OQ-27: REQ-P14, REQ-P15 |
 | SRS-107 | A document can be found without knowing where it is, and a search returns only what the person may see | M | W | OQ-26 | OQ-26: REQ-P87 |
+| SRS-108 | A folder that is not an ordinary folder - a skeleton, a customer's Shared, the Other (shares) customer, an HR archive, a department's KPIs, a workflow folder - is named by the blueprint and cannot be renamed or deleted from the page | M | T | OQ-04 | OQ-04: REQ-P29, REQ-P02, automated |
+| SRS-109 | A skeleton is recognised however its name was spelt on the file server; an unrecognised skeleton would cut the next folder from the blueprint, without the AD permissions | H | T | OQ-05 | OQ-05: REQ-P93, automated |
 | SRS-200 | A file is registered with a document id, a title, a type and an area taken from the register's own choices | M | W | OQ-06 | OQ-06: REQ-P88, REQ-P16, automated |
 | SRS-201 | The initial revision is read from the file name when it carries one (v21, V01, Rev-3), and is 01 otherwise; the DMS shows what it read before registering | M | T, D | OQ-06 | OQ-06: REQ-P88, REQ-P16, automated |
 | SRS-202 | A document id is unique and never reused | H | T | OQ-06 | OQ-06: REQ-P88, REQ-P16, automated |
@@ -55,6 +57,8 @@ I = inspection. Risk: H / M / L.
 | SRS-404 | Exactly one revision of a document is in force at a time | H | T | OQ-14 | OQ-14: REQ-P48 |
 | SRS-405 | A document is never deleted by the DMS: it is superseded or archived. The one exception is a rejected candidate's folder, after the retention period HR set, and each deletion is recorded | H | T | OQ-24 | OQ-24: automated |
 | SRS-406 | An employee file is moved to the archive when the person leaves, read only, and comes back whole on a rehire | M | T | OQ-05 | OQ-05: REQ-P93, automated |
+| SRS-407 | A candidate has a folder of their own, cut from the candidate skeleton; on hiring its documents move into the employee file with their records corrected, and on rejection the folder is archived whole | M | T | OQ-29 | OQ-29: automated |
+| SRS-408 | A folder cut from a skeleton is not moved or archived while its permissions are still being copied into it | H | T | OQ-05 | OQ-05: REQ-P93, automated |
 | SRS-500 | Only a released revision is shared outside the company, view only | H | W | OQ-18 | OQ-18: REQ-P72, REQ-P76 |
 | SRS-501 | A share goes to a folder of the customers list; an address that belongs to no customer goes to the Other folder | H | T, W | OQ-19 | OQ-19: automated, witnessed |
 | SRS-502 | Every share is written to the share log and the audit; the log is the DMS's own and cannot be edited from the page | H | W | OQ-18 | OQ-18: REQ-P72, REQ-P76 |
@@ -113,6 +117,7 @@ I = inspection. Risk: H / M / L.
 | OQ-26 | Finding a document | SRS-107 |
 | OQ-27 | The upkeep pass | SRS-106, SRS-905 |
 | OQ-28 | Recovery | SRS-901 |
+| OQ-29 | The candidate lifecycle | SRS-407 |
 
 ## 3. The walk's own requirement ids
 
@@ -158,8 +163,8 @@ for the step that cites it.
 
 | | |
 |---|---|
-| Requirements in SRS-001 | 65 |
-| Requirements with at least one step | 65 |
-| OQ steps | 28 |
-| OQ steps with at least one requirement | 28 |
+| Requirements in SRS-001 | 69 |
+| Requirements with at least one step | 69 |
+| OQ steps | 29 |
+| OQ steps with at least one requirement | 29 |
 | Walk requirement ids | 32 |

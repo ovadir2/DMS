@@ -5436,6 +5436,35 @@ def test_the_retention_job_deletes_only_what_hr_asked_it_to(tmp_path):
 
 
 
+def test_a_folder_is_not_moved_while_its_permissions_are_still_being_copied(tmp_path):
+    """SRS-408. A folder cut from a skeleton has robocopy still writing the AD permissions into it. Archive
+    it in the same minute - a candidate rejected straight after being added - and the move went out from
+    under robocopy, which made the folder again behind us. The server found this; it waits now."""
+    import threading
+    import time
+    from dms_api import skeleton
+
+    target = tmp_path / "CAND-0009"
+    target.mkdir()
+    still_going = threading.Event()
+    done = threading.Event()
+
+    def slow_copy():
+        still_going.set()
+        time.sleep(0.4)
+        done.set()
+
+    t = threading.Thread(target=slow_copy, daemon=True)
+    t.start()
+    skeleton._remember(str(target), t)                      # noqa: SLF001 - what copy() does with its thread
+    still_going.wait(2)
+    assert not done.is_set()                                # it really is still running
+
+    skeleton.wait_for(str(target))
+    assert done.is_set(), "the move did not wait for the permissions being copied in"
+    skeleton.wait_for(str(tmp_path / "nobody-is-copying-here"))   # nothing to wait for: returns at once
+
+
 def test_every_special_folder_is_still_the_special_folder_it_is(tmp_path):
     """The folders that are not ordinary folders, in one place, so a change elsewhere cannot quietly make
     one of them ordinary: the three skeletons (however the name was spelt that day), the workflow folders,

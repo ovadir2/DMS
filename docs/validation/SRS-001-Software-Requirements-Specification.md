@@ -42,6 +42,8 @@ function fails and work stops. L = inconvenience.
 | SRS-105 | Nothing can be added, renamed or deleted from the page inside a DMS-kept folder: a workflow folder, a skeleton, a customer's Shared folder or an HR archive | H | T | OQ-24 |
 | SRS-106 | Each department has one KPIs folder, known to the DMS as such | L | W | OQ-27 |
 | SRS-107 | A document can be found without knowing where it is, and a search returns only what the person may see | M | W | OQ-26 |
+| SRS-108 | A folder that is not an ordinary folder - a skeleton, a customer's Shared, the Other (shares) customer, an HR archive, a department's KPIs, a workflow folder - is named by the blueprint and cannot be renamed or deleted from the page | M | T | OQ-04 |
+| SRS-109 | A skeleton is recognised however its name was spelt on the file server; an unrecognised skeleton would cut the next folder from the blueprint, without the AD permissions | H | T | OQ-05 |
 
 ## 3. Registering a document
 
@@ -82,6 +84,8 @@ function fails and work stops. L = inconvenience.
 | SRS-404 | Exactly one revision of a document is in force at a time | H | T | OQ-14 |
 | SRS-405 | A document is never deleted by the DMS: it is superseded or archived. The one exception is a rejected candidate's folder, after the retention period HR set, and each deletion is recorded | H | T | OQ-24 |
 | SRS-406 | An employee file is moved to the archive when the person leaves, read only, and comes back whole on a rehire | M | T | OQ-05 |
+| SRS-407 | A candidate has a folder of their own, cut from the candidate skeleton; on hiring its documents move into the employee file with their records corrected, and on rejection the folder is archived whole | M | T | OQ-29 |
+| SRS-408 | A folder cut from a skeleton is not moved or archived while its permissions are still being copied into it | H | T | OQ-05 |
 
 ## 6. Sharing outside the company
 

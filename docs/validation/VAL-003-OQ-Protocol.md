@@ -53,6 +53,7 @@ The walk uses the DMS test accounts only, so no real approver is sent a test doc
 | OQ-26 | SRS-107 | Finding a document | A document is found without knowing where it is, within what the person may see | REQ-P87 |  |
 | OQ-27 | SRS-106, SRS-905 | The upkeep pass | The file service runs and reports what it moved; a KPIs folder is known as one | REQ-P14, REQ-P15 |  |
 | OQ-28 | SRS-901 | Recovery | The DMS is restarted (`Restart-Dms.ps1`) while a document is waiting for approval; afterwards the approval is intact and can be completed | witnessed |  |
+| OQ-29 | SRS-407 | The candidate lifecycle | A candidate folder is cut from the candidate skeleton; on hiring, its documents move into `Employees\<SynelId>\02_Employment` and the register follows them; on rejection the folder is archived whole, read only | automated | |
 
 ## Deviations
 
