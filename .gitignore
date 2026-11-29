@@ -6,6 +6,13 @@ webapi/cert/
 *.pem
 *.pfx
 
+# The settings of this installation, and every backup a script made of them: they hold the keys, so they
+# never reach the repository - and an untracked backup must not make the working tree look dirty when the
+# build is qualified (SQA-R1).
+webapi/.env
+webapi/.env.*
+!webapi/.env.example
+
 # The IIS configuration of this installation: its own paths, its own site. Kept out of the repository so
 # a pull never fights with it; start from webapi/web.config.example.
 webapi/web.config
