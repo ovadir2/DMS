@@ -4739,6 +4739,21 @@ def test_no_secret_is_committed_and_an_example_is_not_a_secret():
     assert secrets_check.NOT_A_SECRET.search(documented) and secrets_check.NOT_A_SECRET.search(cut_short)
 
 
+def test_no_script_builds_a_multipart_body_by_adding_arrays():
+    """byte[] + byte[] in PowerShell gives an Object[], which Invoke-RestMethod sends as text: the DMS
+    then answers "Invalid multipart data" for every file, which is how the validation set failed to
+    publish fifteen documents in a row. A body is written into one stream."""
+    import glob
+    import re as _re
+    bad = []
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for path in sorted(glob.glob(os.path.join(here, "..", "scripts", "*.ps1"))):
+        for i, line in enumerate(open(path, encoding="utf-8-sig").read().splitlines(), 1):
+            if _re.search(r"GetBytes\(.*\)\s*\+\s*\[IO\.File\]::ReadAllBytes|ReadAllBytes\(.*\)\s*\+\s*", line):
+                bad.append(f"{os.path.basename(path)}:{i}: {line.strip()[:70]}")
+    assert not bad, "build the body in a MemoryStream instead:\n" + "\n".join(bad)
+
+
 def test_every_endpoint_a_script_calls_exists():
     """A script that posts to /api/files when the endpoint is /api/files/upload gets "Not Found" fifteen
     times and publishes nothing - which is exactly what the validation set did on its first run. Every

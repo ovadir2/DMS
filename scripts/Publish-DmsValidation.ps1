@@ -86,10 +86,15 @@ function Send-File($path, $where, $extra) {
     foreach ($k in $all.Keys) { $head += "--$b$nl" + "Content-Disposition: form-data; name=`"$k`"$nl$nl" + "$($all[$k])$nl" }
     $head += ("--$b$nl" + "Content-Disposition: form-data; name=`"file`"; filename=`"$name`"$nl" +
               "Content-Type: application/octet-stream$nl$nl")
+    # One stream, not three arrays added together: byte[] + byte[] in PowerShell gives an Object[], which
+    # is sent as text and arrives as "Invalid multipart data" - with a .docx, every single time.
     $enc = [Text.Encoding]::UTF8
-    $bytes = $enc.GetBytes($head) + [IO.File]::ReadAllBytes($path) + $enc.GetBytes("$nl--$b--$nl")
+    $body = New-Object System.IO.MemoryStream
+    $pre = $enc.GetBytes($head); $body.Write($pre, 0, $pre.Length)
+    $bytes = [IO.File]::ReadAllBytes($path); $body.Write($bytes, 0, $bytes.Length)
+    $post = $enc.GetBytes("$nl--$b--$nl"); $body.Write($post, 0, $post.Length)
     return Invoke-RestMethod -Uri "$($Url.TrimEnd('/'))/api/files/upload" -Method POST -UseDefaultCredentials `
-               -ContentType "multipart/form-data; boundary=$b" -Body $bytes -TimeoutSec 300
+               -ContentType "multipart/form-data; boundary=$b" -Body $body.ToArray() -TimeoutSec 300
 }
 
 Write-Host "=== The DMS validation set, revision $Revision" -ForegroundColor Cyan
