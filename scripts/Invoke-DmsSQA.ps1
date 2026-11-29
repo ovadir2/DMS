@@ -22,7 +22,8 @@
 [CmdletBinding()]
 param(
     [string]$App = '',
-    [string]$Report = ''
+    [string]$Report = '',
+    [switch]$InstallTestTools
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\_DmsDefaults.ps1"
@@ -31,6 +32,20 @@ $Root = Split-Path -Parent $App                    # the checkout itself
 if (-not $Report) { $Report = Join-Path $env:TEMP ("DMS-SQA {0:yyyy-MM-dd HHmm}.md" -f (Get-Date)) }
 $py = Join-Path $App '.venv\Scripts\python.exe'
 if (-not (Test-Path -LiteralPath $py)) { throw "The DMS python was not found: $py" }
+# The server's own environment holds what the DMS needs to run, not what it needs to be tested. SQA runs
+# the suite, so pytest has to be there: -InstallTestTools puts the development requirements in.
+$hasPytest = $null -ne (& $py -c "import importlib.util,sys; sys.stdout.write('1' if importlib.util.find_spec('pytest') else '')" 2>$null | Where-Object { $_ })
+if (-not $hasPytest) {
+    if ($InstallTestTools) {
+        Write-Host 'Installing the development requirements (pytest, httpx) into the DMS environment...' -ForegroundColor Cyan
+        & $py -m pip install -q -r (Join-Path $App 'requirements-dev.txt')
+        if ($LASTEXITCODE -ne 0) { throw 'the development requirements could not be installed' }
+    } else {
+        throw ("pytest is not installed in $py, so the suite cannot be run here. Either run this script " +
+               "with -InstallTestTools, or install them once: `"$py`" -m pip install -r " +
+               (Join-Path $App 'requirements-dev.txt'))
+    }
+}
 
 $checks = @()
 function Check([string]$Id, [string]$What, [string]$Expected, [scriptblock]$Body) {
@@ -96,9 +111,10 @@ Check 'SQA-R6' 'Traceability, both directions' 'no requirement without a test, n
 }
 
 Check 'SQA-R7' 'No secret in the repository' 'none' {
-    $hits = @(& git -C $Root grep -nIE '(DMS_API_KEYS=|BEGIN (RSA|PRIVATE) KEY|client_secret|password\s*=\s*["''][^"'']{6,})' -- . ':!docs' ':!*.md' 2>$null)
-    if ($hits) { throw "$($hits.Count) line(s) look like a secret, first: $($hits[0])" }
-    'nothing that looks like a key, a certificate or a password'
+    Push-Location $App
+    try { $out = & $py -m dms_api.secrets_check 2>&1 | Out-String } finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0) { throw ($out -replace '\s+', ' ') }
+    ($out -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -Last 1).Trim()
 }
 
 # ---------------------------------------------------------------- the qualification itself

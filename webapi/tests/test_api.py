@@ -4632,6 +4632,19 @@ def test_no_script_writes_a_variable_followed_by_a_colon_in_a_string():
     assert not bad, "PowerShell reads these as a drive, not a variable:\n" + "\n".join(bad)
 
 
+def test_no_secret_is_committed_and_an_example_is_not_a_secret():
+    """SQA-R7. A key in git cannot be undone by a later commit, so it is looked for mechanically - but a
+    check that shouts at every line documenting a setting is one people learn to ignore, and the first
+    run of it did exactly that: five findings, all of them examples."""
+    from dms_api import secrets_check
+    assert secrets_check.findings() == []
+    real = "DMS_API_KEYS" + "=hrportal:" + "9f3cA7b2K1xQ" + ":documents:svc@rh.co.il"   # built, not written
+    documented = "# DMS_API_KEYS=priority:<key>:customers,documents:svc_priority@rh.co.il"
+    cut_short = "DMS_API_KEYS=priority:9f3c...:customers,documents:svc_priority@rh.co.il"
+    assert any(p.search(real) for _why, p in secrets_check.PATTERNS)
+    assert secrets_check.NOT_A_SECRET.search(documented) and secrets_check.NOT_A_SECRET.search(cut_short)
+
+
 def test_no_script_adds_webapi_to_the_app_folder_again():
     """Get-DmsDefault App already answers ...\\app\\webapi. A script that joins "webapi\\" onto it looks
     for C:\\DMS-Pilot\\app\\webapi\\webapi and stops on its first line - which is exactly how the SQA run
