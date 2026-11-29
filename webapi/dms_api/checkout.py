@@ -93,6 +93,9 @@ def due(root: str, hours: int, read_hours: float | None = None) -> list[dict]:
             when = datetime.fromisoformat(entry.get("utc") or "")
         except ValueError:
             continue
-        if when < (edit_limit if entry.get("edit") else view_limit):
+        # at least that long, not strictly longer: Windows moves its clock in 15 ms steps, so a copy taken
+        # out and asked about in the same tick carries the same time, and with a limit of zero it
+        # would never come back at all.
+        if when <= (edit_limit if entry.get("edit") else view_limit):
             out.append(entry)
     return out

@@ -3998,7 +3998,9 @@ def test_a_file_someone_else_has_out_is_not_edited_twice(tmp_path):
 
 def test_a_file_forgotten_in_sharepoint_comes_back_by_itself(tmp_path):
     """Nothing stays out for ever: after DMS_CHECKOUT_HOURS the DMS brings the document back and the next
-    person can edit it."""
+    person can edit it. With a limit of zero that is at once - the server found that "longer than the
+    limit" never came true there, because Windows moves its clock in 15 ms steps and both calls carry
+    the same time."""
     root = tmp_path / "Root"
     q = root / "02_Customers" / "Customer_A" / "Commercial" / "Quotations"
     q.mkdir(parents=True)
