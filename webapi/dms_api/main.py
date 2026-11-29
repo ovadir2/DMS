@@ -1805,7 +1805,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
 
     CHANGED_IN_REVIEW = "The document was changed in SharePoint while it was being approved"
 
-    def review_pull(key: str, name: str, target: str, *, by: str = "", doc_id: str = "") -> bool:
+    def review_pull(key: str, name: str, target: str, *, by: str = "", doc_id: str = "", now: bool = False) -> bool:
         """What is in SharePoint comes back to the file server as soon as it is newer than the file here, so a
         document closed in Word for the web is in the DMS at the next look, without waiting for the approval
         to end. Returns True when something came back."""
@@ -1815,10 +1815,10 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         # it draws, every time the page is opened. Once every DMS_REVIEW_PULL_SECONDS per document is enough
         # to catch a document closed in Word for the web; the approval itself always pulls, through
         # review_fetch, so nothing an approver wrote is ever lost to this.
-        now = time.time()
-        if PULLED.get(key, 0) > now:
+        when = time.time()
+        if not now and PULLED.get(key, 0) > when:
             return False
-        PULLED[key] = now + s.review_pull_seconds
+        PULLED[key] = when + s.review_pull_seconds
         try:
             info = sp().review_info(document_id=key, name=name)
             when = (info or {}).get("modified")
@@ -3534,8 +3534,11 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         # caught - exactly the case this rule exists for.
         doc_now = d.get("documentId") or ""
         kept, file_now = review_ensure(d) or {}, submitted_file(d)
+        # now=True: the approval itself always reads the copy, however recently a listing asked about it.
+        # Throttling this would let somebody edit the document in SharePoint and approve it from a page
+        # that was already open - the one case the rule exists for.
         pulled = bool(file_now and kept.get("name")
-                      and review_pull(doc_now, kept["name"], file_now, by=user.email, doc_id=doc_now))
+                      and review_pull(doc_now, kept["name"], file_now, by=user.email, doc_id=doc_now, now=True))
         events_now = events_by_doc().get(doc_now, [])
         submitted_at = next((e["utc"] for e in events_now if e["event"] == c["SubmittedEvent"]), "")
         changed = any((e.get("details") or "").startswith(CHANGED_IN_REVIEW) and (e.get("utc") or "") > submitted_at

@@ -4128,6 +4128,39 @@ def test_an_approver_who_changed_the_document_cannot_approve_it(tmp_path, monkey
     assert back.status_code == 200 and back.json()["statusKey"] in ("Working", "Rejected")
 
 
+def test_a_decision_always_reads_the_copy_however_recently_the_page_asked(tmp_path, monkeypatch):
+    """Approvals asks SharePoint about each copy at most once every DMS_REVIEW_PULL_SECONDS - that is what
+    made the page quick with half a dozen waiting approvals. The decision itself must not be throttled by
+    it: open Approvals, edit the document in SharePoint, approve from the page already open, and the DMS
+    would otherwise approve what it had not read back. The server's own test run caught this."""
+    from datetime import datetime, timedelta, timezone
+
+    from dms_api import file_service, security
+    root = tmp_path / "Root"
+    q = root / "02_Customers" / "Customer_A" / "Commercial" / "Quotations"
+    q.mkdir(parents=True)
+    (q / "Quote.docx").write_bytes(b"as submitted")
+    s = Settings(repository_root=str(root), auth_mode="dev", dev_user=USER, sharepoint="memory", approvals="page",
+                 admins=[USER], review_library="Approvals", review_pull_seconds=600)   # a long throttle
+    store: dict = {}
+    sp = _review_sp(s, store)
+    later = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat().replace("+00:00", "Z")
+    sp.review_info = lambda *, document_id, name: {"modified": later, "length": 9}
+    c = TestClient(create_app(s, sp))
+    d = c.post("/api/documents", json={"path": str(q / "Quote.docx"), "documentType": "הצעת מחיר",
+                                       "documentArea": "מסחרי", "submit": True}).json()
+    file_service.run_once(sp, s)
+
+    assert c.get("/api/approvals").status_code == 200      # the page is open: the copy was asked about just now
+    key = next(k for k in store if k != "shares")
+    store[key]["data"] = b"as the approver changed it"     # ...and only then edited in SharePoint
+    monkeypatch.setattr(security.User, "can", lambda self, path, access="read": False)
+
+    r = c.post(f"/api/approvals/{d['id']}", json={"approve": True})
+    assert r.status_code == 409 and "changed during the approval" in r.json()["detail"], r.text
+    assert (q / "Submitted" / "Quote.docx").read_bytes() == b"as the approver changed it"
+
+
 def test_an_approver_who_changed_it_cannot_approve_from_a_page_already_open(tmp_path, monkeypatch):
     """The change used to be noticed only when the approvals page was drawn, so an approver who edited the
     document and then approved without reloading got it through. The copy is read at the decision itself."""
