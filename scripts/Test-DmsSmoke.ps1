@@ -317,6 +317,19 @@ function Next-DmsType {
 }
 Check 'REQ-P16' "the register's own document types are used, not words made up here" {
     "registering as $($DocumentType -join ', ') under $DocumentArea" }
+Check 'REQ-P17' "the Approver Matrix answers for these types - and the walk still names its own approvers" {
+    # In production a document nobody chose approvers for goes to the people the matrix names. The walk
+    # never submits that way - that would send a test document to a real approver - so it reads the rule
+    # instead: the matrix is proved to answer, and only the test accounts are ever written to.
+    $said = @()
+    foreach ($t in $DocumentType) {
+        $rule = Call GET "/api/approver-rule?documentType=$([uri]::EscapeDataString($t))" $null $null
+        $who = @(@($rule.mandatory) + @($rule.final) | Where-Object { $_ })
+        if (-not $who) { throw "the matrix names nobody for '$t': a document of that type would go to the super users" }
+        if ($rule.fallback) { throw "no active rule for '$t': it falls back to the super users" }
+        $said += "$t -> $($who -join ', ')"
+    }
+    ($said -join '; ') + " (the walk itself submits to $Approver)" }
 Check 'REQ-P03' "the DMS knows who is calling, by AD" { "signed in as $($me.email)$(if ($me.actingFrom) { "  (really $($me.actingFrom))" })" }
 Check 'REQ-P31' "Acting as is a super user seeing as somebody, and the real account is kept" {
     if ($As) { [bool]$me.actingFrom } else { $true } }

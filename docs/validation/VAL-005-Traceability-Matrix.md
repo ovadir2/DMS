@@ -37,10 +37,10 @@ I = inspection. Risk: H / M / L.
 | SRS-202 | A document id is unique and never reused | H | T | OQ-06 | OQ-06: REQ-P88, REQ-P16, automated |
 | SRS-203 | A file is registered only where the user's AD rights allow writing | H | W | OQ-23 | OQ-23: REQ-P12, witnessed |
 | SRS-204 | A document that is not controlled can be saved without a workflow and is then marked as such | M | W | OQ-15 | OQ-15: REQ-P49 |
-| SRS-300 | On submission the file moves to Submitted and becomes read only on the file server | H | W | OQ-07 | OQ-07: REQ-P36, REQ-P52 |
-| SRS-301 | The approvers are those chosen at submission, or - when none are chosen - the active Approver Matrix rule for that document type | H | T, W | OQ-07 | OQ-07: REQ-P36, REQ-P52 |
+| SRS-300 | On submission the file moves to Submitted and becomes read only on the file server | H | W | OQ-07 | OQ-07: REQ-P36, REQ-P52, REQ-P17 |
+| SRS-301 | The approvers are those chosen at submission, or - when none are chosen - the active Approver Matrix rule for that document type | H | T, W | OQ-07 | OQ-07: REQ-P36, REQ-P52, REQ-P17 |
 | SRS-302 | Stage 1 completes only when every mandatory approver has answered; stage 2 is the final approver | H | T, W | OQ-08 | OQ-08: REQ-P44 |
-| SRS-303 | An approver who may not see the document cannot be chosen | H | W | OQ-07 | OQ-07: REQ-P36, REQ-P52 |
+| SRS-303 | An approver who may not see the document cannot be chosen | H | W | OQ-07 | OQ-07: REQ-P36, REQ-P52, REQ-P17 |
 | SRS-304 | Nobody approves their own document, and nobody answers for an approver the document is not waiting on | H | W, D | OQ-10 | OQ-10: REQ-P54, witnessed |
 | SRS-305 | A rejection requires a written reason, collects the remarks of the cycle and returns the document to its owner | H | T, D | OQ-09 | OQ-09: REQ-P47, witnessed |
 | SRS-306 | The owner may withdraw a submission; the file returns to Working, writable, under the same name | M | W | OQ-09 | OQ-09: REQ-P47, witnessed |
@@ -135,6 +135,7 @@ for the step that cites it.
 | REQ-P14 | the upkeep pass runs and reports |
 | REQ-P15 | the department's KPIs folder is known as one |
 | REQ-P16 | the register's own document types are used, not words made up here |
+| REQ-P17 | the Approver Matrix answers for these types - and the walk still names its own approvers |
 | REQ-P23 | a released file that lost its read-only flag gets it back |
 | REQ-P28 | the API describes itself |
 | REQ-P29 | the company's structure is the blueprint, in both languages |
@@ -167,4 +168,4 @@ for the step that cites it.
 | Requirements with at least one step | 69 |
 | OQ steps | 29 |
 | OQ steps with at least one requirement | 29 |
-| Walk requirement ids | 32 |
+| Walk requirement ids | 33 |
