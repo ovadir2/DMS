@@ -108,7 +108,7 @@ if (-not (Test-Path -LiteralPath $here)) {
 
 $build = Join-Path $env:TEMP ("DMS-Validation-Rev{0}-{1:yyyyMMddHHmm}" -f $Revision, (Get-Date))
 Push-Location $App
-try { $made = & $py -m dms_api.validation_docs $build --revision $Revision } finally { Pop-Location }
+try { $made = & $py -m dms_api.validation_docs $build --revision $Revision 2>&1 } finally { Pop-Location }
 # ...and the reports of the runs: a protocol without its signed report is half the evidence, and a report
 # left in a temp folder is no evidence at all. The newest of each stage is taken.
 if (-not $NoReports) {
@@ -133,6 +133,11 @@ if (-not $NoReports) {
 }
 
 $files = @(Get-ChildItem -LiteralPath $build -File | Sort-Object Name)
+if (-not $files) {
+    throw ("nothing was built in $build, so there is nothing to publish. The builder said: " +
+           "$(($made | Out-String).Trim()). Usually python-docx is not installed in the DMS environment - " +
+           "`"$py`" -m pip install -r `"$(Join-Path $App 'requirements.txt')`" puts it there.")
+}
 Write-Host "  $($files.Count) document(s) built in $build"
 foreach ($f in $files) { Write-Host "    $($f.Name)" }
 

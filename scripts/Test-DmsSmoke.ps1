@@ -371,12 +371,20 @@ Check 'REQ-P42/P43' "it is registered and sent to an approver" {
     "$($doc.documentId) waiting for $Approver" }
 Check 'REQ-P36' "the file moved to Submitted" {
     $sub = Join-Path $here 'Submitted'
-    foreach ($try in 1..10) {                 # the DMS service moves it; it runs on its own clock
+    # The file service moves it on its own clock, and where it is off (DMS_FILE_SERVICE_SECONDS=0) it is
+    # run by hand from the page. The walk asks for a pass rather than waiting out a clock it cannot see,
+    # and only then waits - so a failure here means the move itself did not happen, not that it was slow.
+    $ran = ''
+    try { $ran = " (asked the DMS to move files: $((Call POST '/api/file-service/run' @{} $null) | ConvertTo-Json -Compress))" }
+    catch { $ran = " (the DMS refused to run the file service now: $(Why $_))" }
+    foreach ($try in 1..10) {
         if ((Test-Path $sub) -and @(Get-ChildItem $sub -File -ErrorAction SilentlyContinue).Count -ge 1) {
             return "$(@(Get-ChildItem $sub -File).Count) in Submitted after $($try * 3)s" }
         Start-Sleep -Seconds 3
     }
-    throw "nothing arrived in $sub in 30 seconds" }
+    $where = try { (Call GET "/api/documents/$($doc.id)" $null $null) } catch { $null }
+    throw ("nothing arrived in $sub in 30 seconds$ran. The document is " +
+           "$(if ($where) { "$($where.statusKey), its file recorded at $($where.workingUncPath)" } else { 'not readable' })") }
 Check 'REQ-P56' "the owner sees it in My workflows" {
     $mine = Call GET "/api/my-workflows" $null $null
     [bool](@($mine.items | Where-Object { $_.documentId -eq $doc.documentId }).Count) }
