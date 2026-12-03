@@ -664,7 +664,12 @@ async function paintTree(box, current) {
       const path = a.dataset.f, now = Date.now();
       const again = TREE.lastPath === path && now - (TREE.lastAt || 0) < 500;
       TREE.lastPath = path; TREE.lastAt = now;
-      if (again) { TREE.open.add(path); await treeKids(path); }
+      // the second click unfolds the branch, and the next one folds it back: a double click opens a
+      // folder and a double click closes it, which is what the dot does too
+      if (again) {
+        if (TREE.open.has(path)) { TREE.open.delete(path); }
+        else { TREE.open.add(path); await treeKids(path); }
+      }
       TREE.clicked = true;
       state.folder = path; state.view = 'browse'; render();
     };
