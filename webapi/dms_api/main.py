@@ -886,13 +886,21 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         return os.path.isdir(full) and any(files.is_file(os.path.join(full, *parts[i:])) for i in range(len(parts)))
 
     def in_shared_folder(full: str) -> bool:
-        """Inside a customer's Shared folder (02_Customers\\<c>\\Shared): copies already sent, not workflowed."""
+        """Inside a Shared folder, wherever the DMS keeps one: copies already sent and their log.
+
+        There are three places, and all three are the DMS's: a customer's own (02_Customers\\<c>\\Shared),
+        HR's (01_General\\HR\\Shared), and the one directly under the customers folder - where a share to
+        somebody who is not a customer of their own is logged. That last one was not recognised, so the
+        page greyed Delete in one list and offered it in the other for the very same folder.
+        """
         if not s.shared_log or "/" not in s.shared_log.replace("\\", "/"):
             return False
         shared = s.shared_log.replace("\\", "/").split("/")[0].lower()
-        p = rel_parts(full)
-        return len(p) >= 3 and p[2].lower() == shared and (p[0].lower() == s.customers_folder.lower()
-                                                           or [x.lower() for x in p[:2]] == ["01_general", "hr"])
+        p = [x.lower() for x in rel_parts(full)]
+        customers = s.customers_folder.lower()
+        if len(p) >= 2 and p[0] == customers and p[1] == shared:
+            return True                                  # 02_Customers\Shared: the log of shares to anybody else
+        return len(p) >= 3 and p[2] == shared and (p[0] == customers or p[:2] == ["01_general", "hr"])
 
     ARCHIVE = ("The HR archive is kept by the DMS (read only): a file that was moved there is a record")
 

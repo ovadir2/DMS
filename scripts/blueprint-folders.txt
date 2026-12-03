@@ -112,6 +112,8 @@
 01_General\Supply_Chain\KPIs
 02_Customers
 02_Customers\Other_Share
+02_Customers\Other_Share\Shared
+02_Customers\Shared
 02_Customers\Customer_Skeleton
 02_Customers\Customer_Skeleton\Customer_Profile
 02_Customers\Customer_Skeleton\Commercial

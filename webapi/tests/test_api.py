@@ -5599,6 +5599,25 @@ def test_the_shared_folder_is_kept_by_the_dms_and_its_copies_are_read_only(tmp_p
     assert not writable(log_path), "the share log is writable"
     assert not writable(str(shared / "Quote_Rev01.pdf")), "a copy already sent is writable"
 
+    # ...and the same for the Shared folder of everybody who is not a customer of their own, which sits
+    # one level higher - the page used to grey Delete in the tree and offer it in the list, for one folder
+    other = root / "02_Customers" / "Shared"
+    other.mkdir(parents=True, exist_ok=True)
+    (other / "Offer.pdf").write_bytes(b"sent to somebody who is not a customer")
+    other_log = shared_log.append(s, "", [{"Action": "Shared", "Shared with": "x@y.com", "File": "Offer.pdf"}])
+    assert other_log and os.path.dirname(other_log) == str(other), other_log
+    for path in (str(other), other_log, str(other / "Offer.pdf")):
+        assert c.post("/api/items/delete", json={"path": path}).status_code in (403, 409), path
+        assert c.post("/api/items/rename", json={"path": path, "newName": "x"}).status_code in (403, 409), path
+    assert c.post("/api/folders", json={"parent": str(other), "name": "More"}).status_code == 403
+
+    # every Shared folder is part of the blueprint, so the page names it and greys it wherever it is
+    from dms_api import blueprint
+    for parts in (["02_Customers", "Shared"], ["02_Customers", "Other_Share", "Shared"],
+                  ["02_Customers", "Customer_A", "Shared"], ["01_General", "HR", "Shared"]):
+        said = blueprint.describe(parts)
+        assert said and said["en"] == "Shared" and said["kind"] != "project", (parts, said)
+
     # and the page refuses everything that would change them
     assert c.post("/api/items/delete", json={"path": str(shared)}).status_code in (403, 409)
     assert c.post("/api/items/rename", json={"path": str(shared), "newName": "Sent"}).status_code in (403, 409)

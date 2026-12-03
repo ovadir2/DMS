@@ -228,9 +228,17 @@ ROOT = N({
                      # sent - a one-off recipient, a supplier, somebody asking for a document once. A share
                      # goes to a folder of this list and to that folder's own log, so there is one place to
                      # look afterwards instead of a folder invented from a name somebody typed.
-                     N({"Other_Share": ("Other (shares)", "אחר (שיתופים)", {},
+                     N({"Other_Share": ("Other (shares)", "אחר (שיתופים)", N({
+                                            "Shared": ("Shared", "משותף", {},
+                                                       "The files shared with them and the share log",
+                                                       "הקבצים ששותפו איתם ויומן השיתופים")}),
                                         "Anybody who is not a customer of their own: the files shared with them and the log",
-                                        "כל מי שאינו לקוח בפני עצמו: הקבצים ששותפו איתו והיומן"),
+                                        "כל מי שאינו לקוח בפני עצמו: הקבצים ששותפו איתם והיומן"),
+                        # ...and the log of a share to somebody with no folder of their own at all, which
+                        # the DMS keeps here, beside the customers rather than inside one of them.
+                        "Shared": ("Shared", "משותף", {},
+                                   "Files shared with somebody who is not a customer, and the share log",
+                                   "קבצים ששותפו עם מי שאינו לקוח, ויומן השיתופים"),
                         # The skeleton is part of the structure, like the employees' and the candidates':
                         # it is the shape every new customer is cut from, so it is named by the blueprint
                         # and shown by its name, not left looking like a customer called Customer_Skeleton.
