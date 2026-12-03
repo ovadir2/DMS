@@ -618,7 +618,7 @@ const inCurrentRo = p => /[\\/]Current_ReadOnly[\\/]/i.test(p || '');
 // What a file explorer has on its side: the folders, opened one branch at a time. A branch is read from the
 // DMS the first time it is opened and kept, so moving around does not ask again, and what the user opened
 // stays open while they work.
-const TREE = { kids: new Map(), open: new Set(), read: new Map(), KEEP: 30000 };
+const TREE = { kids: new Map(), open: new Set(), read: new Map(), KEEP: 30000, clicked: false };
 const treeForget = () => { TREE.kids.clear(); TREE.read.clear(); };
 async function treeKids(path) {
   const when = TREE.read.get(path) || 0;
@@ -653,11 +653,18 @@ async function paintTree(box, current) {
     if (TREE.open.has(path)) { TREE.open.delete(path); } else { TREE.open.add(path); await treeKids(path); }
     paintTree(box, current);
   });
-  box.querySelectorAll('[data-f]').forEach(a => a.onclick = () => { state.folder = a.dataset.f; state.view = 'browse'; render(); });
+  box.querySelectorAll('[data-f]').forEach(a => a.onclick = () => {
+    // The name takes you to the folder; it does not unfold the branch. Opening and closing is the dot's
+    // job alone, so the tree stays where the person put it instead of spilling open under every click.
+    TREE.clicked = true;
+    state.folder = a.dataset.f; state.view = 'browse'; render();
+  });
 }
 async function treeOpenTo(trail) {
-  // the branch the user is standing in is open, down to the folder itself
+  // The branch the user is standing in is open, down to the folder itself - but not when they got there
+  // by clicking a name in the tree: then the tree is theirs, and only the dot changes what is unfolded.
   await treeKids('');
+  if (TREE.clicked) { TREE.clicked = false; return; }
   for (const c of trail || []) { TREE.open.add(c.path); await treeKids(c.path); }
 }
 
