@@ -154,13 +154,34 @@ if (-not $files) {
 Write-Host "  $($files.Count) document(s) built in $build"
 foreach ($f in $files) { Write-Host "    $($f.Name)" }
 
+# A file left beside Current_ReadOnly is a stray from a run whose release was refused after the upload had
+# landed - the DMS moves a released file, it never copies it. They are cleared before anything else, so the
+# folder holds the revision in force and nothing else.
+$strays = @()
+foreach ($f in $files) {
+    $here_file = Join-Path $here $f.Name
+    $released_file = Join-Path $here (Join-Path 'Current_ReadOnly' $f.Name)
+    if ((Test-Path -LiteralPath $here_file) -and (Test-Path -LiteralPath $released_file)) { $strays += $here_file }
+}
+if ($strays) {
+    Write-Host "  $($strays.Count) file(s) left beside Current_ReadOnly by an earlier run" -ForegroundColor DarkGray
+    if ($Apply) {
+        foreach ($one in $strays) {
+            try { Call POST '/api/items/delete' @{ path = $one } | Out-Null; Write-Host "    removed $(Split-Path $one -Leaf)" }
+            catch { Write-Host "    $(Split-Path $one -Leaf): $(Why $_)" -ForegroundColor Yellow }
+        }
+    }
+}
+
 $known = @(Call GET '/api/documents' $null)
 $plan = @()
 foreach ($f in $files) {
     $id = ($f.BaseName -split '_')[0]                       # VAL-001
+    # the record of this very document: by the file it points at, not by a title somebody may have changed
     $existing = $known | Where-Object {
-        ("$($_.title)" -like "$id*" -or "$($_.workingUncPath)$($_.currentUncPath)" -like "*\$id`_*") -and
-        "$($_.workingUncPath)$($_.currentUncPath)" -like "*$([regex]::Escape($Folder))*" } | Select-Object -First 1
+        $paths = "$($_.workingUncPath)|$($_.currentUncPath)"
+        $paths -like "*\$($f.Name)" -or $paths -like "*\$($f.Name)|*" -or
+        (("$($_.title)" -like "$id*") -and $paths -like "*$([regex]::Escape($Folder))*") } | Select-Object -First 1
     $plan += [pscustomobject]@{
         File = $f; Id = $id
         Action = if ($existing) { "new revision of $($existing.documentId) (rev $($existing.currentRevision) -> $Revision)" }
@@ -182,6 +203,7 @@ $done = 0; $failed = @()
 foreach ($p in $plan) {
     $name = $p.File.Name
     try {
+        $up = $null
         if ($p.Record) {
             # the next revision of the same record: the DMS makes the draft, and releasing it moves the
             # revision it replaces to Obsolete_ReadOnly
@@ -203,7 +225,14 @@ foreach ($p in $plan) {
             $released = Call POST '/api/files/release' @{ paths = @($up.path) }
         }
         $result = @($released.results)[0]
-        if (-not $result.ok) { throw "$($result.error)" }
+        if (-not $result.ok) {
+            # the upload has landed; if it cannot be released it does not stay in the folder
+            if ("$($result.error)" -like '*already in Current_ReadOnly*' -and $up) {
+                try { Call POST '/api/items/delete' @{ path = $up.path } | Out-Null } catch { }
+                throw "$($result.error) - the copy just uploaded was removed, so the folder keeps only the released one"
+            }
+            throw "$($result.error)"
+        }
         Write-Host "  $name released as $($result.documentId)" -ForegroundColor Green
         $done++
     } catch {
