@@ -5576,6 +5576,41 @@ def test_a_folder_is_not_moved_while_its_permissions_are_still_being_copied(tmp_
     skeleton.wait_for(str(tmp_path / "nobody-is-copying-here"))   # nothing to wait for: returns at once
 
 
+def test_the_shared_folder_is_kept_by_the_dms_and_its_copies_are_read_only(tmp_path):
+    """What went out to a customer, and the log of it. The folder cannot be renamed or deleted, the log
+    cannot be edited or removed, and every copy in it is read only - it is a file the customer already
+    has, and a copy edited afterwards says one thing here and another there."""
+    from dms_api import shared_log
+    from dms_api.memory import MemorySharePoint
+    root = tmp_path / "Root"
+    shared = root / "02_Customers" / "Customer_A" / "Shared"
+    shared.mkdir(parents=True)
+    (shared / "Quote_Rev01.pdf").write_bytes(b"sent to the customer")
+    s = Settings(repository_root=str(root), auth_mode="dev", dev_user=USER, sharepoint="memory", admins=[USER])
+    c = TestClient(create_app(s, MemorySharePoint(s)))
+
+    # a row is logged, and with it the folder's own rules are applied
+    log_path = shared_log.append(s, "Customer_A", [{"Action": "Shared", "Shared with": "a@b.com",
+                                                    "File": "Quote_Rev01.pdf"}])
+    assert log_path and os.path.isfile(log_path)
+    # the flag itself, not what this account may do: root ignores the bits, Windows does not
+    import stat as _stat
+    writable = lambda f: bool(os.stat(f).st_mode & _stat.S_IWUSR)    # noqa: E731
+    assert not writable(log_path), "the share log is writable"
+    assert not writable(str(shared / "Quote_Rev01.pdf")), "a copy already sent is writable"
+
+    # and the page refuses everything that would change them
+    assert c.post("/api/items/delete", json={"path": str(shared)}).status_code in (403, 409)
+    assert c.post("/api/items/rename", json={"path": str(shared), "newName": "Sent"}).status_code in (403, 409)
+    assert c.post("/api/items/delete", json={"path": log_path}).status_code in (403, 409)
+    assert c.post("/api/items/rename", json={"path": log_path, "newName": "log.csv"}).status_code in (403, 409)
+    assert c.post("/api/files/text", json={"path": log_path, "text": "nothing went out"}).status_code == 403
+    assert c.post("/api/items/delete", json={"path": str(shared / "Quote_Rev01.pdf")}).status_code in (403, 409)
+    assert c.post("/api/folders", json={"parent": str(shared), "name": "More"}).status_code == 403
+    # ...and a copy already sent is never taken into a workflow
+    assert c.post("/api/documents", json={"path": str(shared / "Quote_Rev01.pdf")}).status_code == 403
+
+
 def test_every_special_folder_is_still_the_special_folder_it_is(tmp_path):
     """The folders that are not ordinary folders, in one place, so a change elsewhere cannot quietly make
     one of them ordinary: the three skeletons (however the name was spelt that day), the workflow folders,

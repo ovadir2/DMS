@@ -27,6 +27,32 @@ def _read_only(p: str, on: bool) -> None:
     os.chmod(p, (mode & ~stat.S_IWRITE & ~stat.S_IWGRP & ~stat.S_IWOTH) if on else (mode | stat.S_IWRITE))
 
 
+def protect_folder(folder: str) -> None:
+    """The Shared folder is the DMS's own: what went out to a customer, and the log of it. Whoever could
+    see it still can, and only the DMS may change it - so it cannot be renamed or deleted, here or in
+    Explorer, and the copies in it are not edited after they were sent."""
+    from .file_service import _protect
+    try:
+        _protect(folder)
+    except Exception as e:  # noqa: BLE001 - a share is never held up by the permissions on its folder
+        log.info("the Shared folder %s was not protected: %s", folder, e)
+
+
+def read_only_copies(folder: str) -> int:
+    """Every file in Shared is a copy already sent: read only, so nobody edits what the customer has."""
+    done = 0
+    for name in os.listdir(folder) if os.path.isdir(folder) else []:
+        here = os.path.join(folder, name)
+        if not os.path.isfile(here):
+            continue
+        try:
+            _read_only(here, True)
+            done += 1
+        except OSError as e:
+            log.info("%s was not made read only: %s", here, e)
+    return done
+
+
 def protect(p: str) -> None:
     """Windows: own permissions on the log, not inherited from the folder - Read for Authenticated Users and
     Users, Full for SYSTEM and Administrators, Modify for the DMS account. Rename and delete need Delete,
@@ -76,7 +102,11 @@ def append(s: Settings, customer: str, rows: list[dict], hr: bool = False) -> st
     p = path_for(s, customer, hr)
     if not p or not rows:
         return None
-    os.makedirs(os.path.dirname(p), exist_ok=True)    # the Shared folder, made on the first share
+    folder = os.path.dirname(p)
+    fresh = not os.path.isdir(folder)
+    os.makedirs(folder, exist_ok=True)                # the Shared folder, made on the first share
+    if fresh:
+        protect_folder(folder)
 
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
     with _lock:
@@ -91,6 +121,8 @@ def append(s: Settings, customer: str, rows: list[dict], hr: bool = False) -> st
             for r in rows:
                 w.writerow([r.get("Date (UTC)") or now, *[r.get(h, "") for h in HEADER[1:]]])
         _read_only(p, True)
+        # every copy beside it is a file already sent: read only, so nobody edits what the customer has
+        read_only_copies(os.path.dirname(p))
         if new:
             protect(p)
     return p
