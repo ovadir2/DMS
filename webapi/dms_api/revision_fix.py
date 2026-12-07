@@ -19,13 +19,16 @@ from .sharepoint import SharePoint
 
 
 def differences(sp, s: Settings) -> list[dict]:
-    """Every released document whose file name carries a revision the register does not agree with."""
+    """Every document - released or in work - whose file name carries a revision the register does not
+    agree with. A released one has its CurrentRevision corrected, one still in work its DraftRevision."""
     out = []
     for d in sp.documents():
-        path = d.get("currentUncPath") or ""
+        released = bool(d.get("currentUncPath"))
+        path = d.get("currentUncPath") or d.get("workingUncPath") or ""
         if not path:
             continue
-        said = str(d.get("currentRevision") or "").strip()
+        field = "CurrentRevision" if released else "DraftRevision"
+        said = str((d.get("currentRevision") if released else d.get("draftRevision")) or "").strip()
         _base, in_name, _ext = files.parse_revision(os.path.basename(path))
         if in_name is None:
             continue                                     # the name says nothing: the register decides
@@ -34,7 +37,7 @@ def differences(sp, s: Settings) -> list[dict]:
             continue                                     # 1 and 01 are the same revision
         out.append({"id": d["id"], "documentId": d.get("documentId") or "", "title": d.get("title") or "",
                     "register": said or "(none)", "name": name_says, "file": os.path.basename(path),
-                    "path": path})
+                    "path": path, "field": field})
     return out
 
 
@@ -42,7 +45,7 @@ def fix(sp, s: Settings, rows: list[dict]) -> list[str]:
     done = []
     for r in rows:
         try:
-            sp.update(r["id"], {"CurrentRevision": r["name"]})
+            sp.update(r["id"], {r["field"]: r["name"]})
             sp.audit(document_id=r["documentId"] or f"ID {r['id']}", event=s.choices["StatusChanged"],
                      from_status=s.choices["Approved_ReadOnly"], to_status=s.choices["Approved_ReadOnly"],
                      actor="RH-DMS-Workflow-Service",
@@ -64,7 +67,8 @@ if __name__ == "__main__":   # pragma: no cover - the command
         raise SystemExit(0)
     print(f"{len(rows)} document(s) whose register revision is not what the file name says:\n")
     for r in rows:
-        print(f"  {r['documentId']:<12} register {r['register']:<5} name says {r['name']}   {r['file']}")
+        print(f"  {r['documentId']:<12} register {r['register']:<5} name says {r['name']}   "
+              f"{r['file']}  ({r['field']})")
     if "--write" not in sys.argv:
         print("\nNothing was changed. Add --write to correct them (each one is written to Control Audit).")
         raise SystemExit(0)

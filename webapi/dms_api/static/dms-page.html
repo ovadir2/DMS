@@ -1305,12 +1305,11 @@ const revFromName = name => {
   return m ? String(parseInt(m[1], 10)).padStart(2, '0') : '';
 };
 const revCell = f => {
+  const inName = revFromName(f.name);         // the name wins: a file called _V00 is revision 00, whatever
+  if (inName) return inName;                  // an older record says - the file in front of you is the truth
   const d = f.document;
-  if (d) {
-    const now = d.currentRevision || d.draftRevision;
-    return now ? String(now).padStart(2, '0') : '';
-  }
-  return revFromName(f.name);
+  const now = d && (d.currentRevision || d.draftRevision);
+  return now ? String(now).padStart(2, '0') : '';
 };
 const revOf = d => { const r = d.draftRevision || d.currentRevision || '01'; return `${esc(r)}${d.draftRevision && d.currentRevision && d.draftRevision !== d.currentRevision ? `<div class="muted small">${T.revCurrent}: ${esc(d.currentRevision)}</div>` : ''}`; };
 const sharesOf = d => (d.history || []).map(e => { const m = /^Shared revision (\S+) with (\S+)/.exec(e.details || ''); return m && { rev: m[1], email: m[2], utc: e.utc }; }).filter(Boolean);
