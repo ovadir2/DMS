@@ -1661,7 +1661,12 @@ async function actingAsDialog() {
 const WORKFLOW_NAMES = ['Working', 'Submitted', 'Current_ReadOnly', 'Obsolete_ReadOnly'];
 const DROP_MAX = 300;                                   // a drag, not a migration: that is what the tools are for
 async function dropTree(entries) {
+  // Everything the person dropped, folder by folder. One file the browser will not hand over - open in
+  // another program, gone since the drag, refused by the OS - must not end the walk: it used to throw out
+  // of here and the drop stopped dead after the first folder, with nothing said. What cannot be read is
+  // collected and reported; everything else goes in.
   const out = [];
+  out.failed = [];
   const read = dir => new Promise(ok => {
     const r = dir.createReader(), all = [];
     const step = () => r.readEntries(list => (list.length ? (all.push(...list), step()) : ok(all)), () => ok(all));
@@ -1669,25 +1674,37 @@ async function dropTree(entries) {
   });
   const walk = async (entry, rel) => {
     if (out.length >= DROP_MAX) return;
+    const name = (rel ? rel + '\\' : '') + entry.name;
     if (entry.isFile) {
-      const file = await new Promise((ok, no) => entry.file(ok, no));
-      out.push({ rel, file });
+      try {
+        const file = await new Promise((ok, no) => entry.file(ok, no));
+        out.push({ rel, file });
+      } catch (e) {
+        out.failed.push(`${name}: ${(e && e.message) || e}`);
+      }
       return;
     }
     // A folder of the DMS's own in the source (Current_ReadOnly, Working...) is not recreated here: its files
     // belong to the folder above it, and that is where the DMS puts them anyway.
     const mine = WORKFLOW_NAMES.includes(entry.name);
     const next = mine ? rel : (rel ? rel + '\\' + entry.name : entry.name);
-    for (const kid of await read(entry)) await walk(kid, next);
+    let kids = [];
+    try { kids = await read(entry); } catch (e) { out.failed.push(`${name}: ${(e && e.message) || e}`); return; }
+    for (const kid of kids) {
+      try { await walk(kid, next); } catch (e) { out.failed.push(`${name}\\${kid.name}: ${(e && e.message) || e}`); }
+    }
   };
-  for (const e of entries.filter(Boolean)) await walk(e, '');
+  for (const e of entries.filter(Boolean)) {
+    try { await walk(e, ''); } catch (err) { out.failed.push(`${e.name}: ${(err && err.message) || err}`); }
+  }
   return out;
 }
 async function dropFiles(folder, files, moveHandles, how = 'work') {
   const released = how === 'released';
   const landed = [];
   try { await api('/api/health'); } catch (e) { /* the sign-in is made on a small call first */ }
-  const errs = [];
+  const errs = [...(DROP.failed || [])];     // what the browser would not even hand over
+  DROP.failed = [];
   let done = 0;
   document.body.classList.add('busy');
   const made = new Set();
@@ -1792,8 +1809,14 @@ function wireDrop(v, folder, canWrite) {
     try {
       items = await dropTree(entries);
       handles = (await Promise.all(handlesP)).filter(Boolean);
+    } catch (e) {
+      items = items || [];
     } finally { document.body.classList.remove('busy'); }
-    if (!items.length) return;
+    DROP.failed = (items && items.failed) || [];
+    if (!items.length) {
+      if (DROP.failed.length) alert(`${T.err}:\n` + DROP.failed.join('\n'));
+      return;
+    }
     const many = items.length >= DROP_MAX ? `<div class="msg">${esc(T.dropMax.replace('{n}', DROP_MAX))}</div>` : '';
     const canMove = handles.length > 0;
     const r = await dialog(T.dropTitle,
