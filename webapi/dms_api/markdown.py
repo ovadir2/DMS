@@ -452,6 +452,23 @@ def _written_for(md: str) -> str:
     return ""
 
 
+def is_beside(path: str) -> bool:
+    """Is this .md the copy the DMS writes beside a document for the AI to read?
+
+    It is the AI's copy, not a document: nobody is meant to open it, and a list that shows it twice as
+    many files than the folder really holds. A Markdown somebody released as a document of their own -
+    an index, a readme - has no document beside it and stays where everyone can see it.
+    """
+    if not path.lower().endswith(".md"):
+        return False
+    folder, name = os.path.dirname(path), os.path.basename(path)
+    for candidate in (os.path.join(folder, name[:-3]),                    # Procedure.docx.md -> Procedure.docx
+                      *[os.path.join(folder, name[:-3] + e) for e in TEXT_KINDS + PICTURE_KINDS if e != ".md"]):
+        if os.path.isfile(candidate):
+            return True
+    return bool(_written_for(path))     # or it says so itself, in the line the DMS writes at its top
+
+
 def path_for(path: str, *, existing: bool = False) -> str | None:
     """Where the Markdown of this document file belongs.
 

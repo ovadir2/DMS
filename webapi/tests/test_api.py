@@ -4902,6 +4902,35 @@ def test_the_markdown_of_a_new_revision_says_which_revision_it_is(tmp_path):
     assert sp.document(d["id"])["currentRevision"] == "02"      # and the register agrees with the file
 
 
+def test_the_markdown_the_ai_reads_is_not_shown_to_people(tmp_path):
+    """Beside every released document the DMS writes a .md for the AI. It is the AI's copy, not a
+    document: a folder of ten documents must not list twenty files, and nobody is meant to open it. A
+    Markdown released as a document of its own - an index, a readme - has nothing beside it and stays."""
+    from dms_api import files, markdown
+    from dms_api.memory import MemorySharePoint
+    root = tmp_path / "Root"
+    cur = root / "01_General" / "IT" / "Doc" / "Current_ReadOnly"
+    cur.mkdir(parents=True)
+    (cur / "Procedure.docx").write_bytes(b"x")
+    (cur / "Procedure.md").write_text("# Procedure\n\n- File: " + str(cur / "Procedure.docx") + "\n\n---\n\nbody",
+                                      encoding="utf-8")
+    (cur / "Index.md").write_text("# The index of this folder\n\nwritten by hand", encoding="utf-8")
+
+    assert markdown.is_beside(str(cur / "Procedure.md"))
+    assert not markdown.is_beside(str(cur / "Index.md"))
+
+    s = Settings(repository_root=str(root), auth_mode="dev", dev_user=USER, sharepoint="memory", admins=[USER])
+    c = TestClient(create_app(s, MemorySharePoint(s)))
+    listed = [f["name"] for f in c.get("/api/browse", params={"path": str(cur)}).json()["files"]]
+    assert listed == ["Index.md", "Procedure.docx"], listed
+
+    found = [h["name"] for h in files.walk_search(str(root), "procedure")]
+    assert found == ["Procedure.docx"], found
+
+    # ...and the AI still reads it: it is listed for the RAG, with its Markdown beside the document
+    assert markdown.path_for(str(cur / "Procedure.docx"), existing=True) == str(cur / "Procedure.md")
+
+
 def test_markdown_of_two_documents_with_the_same_name(tmp_path):
     """A procedure and its workbook can sit in one folder under one base name - Procedure.docx and
     Procedure.xlsx. Each gets a Markdown of its own: the second one used to overwrite the first's, so the

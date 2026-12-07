@@ -316,6 +316,12 @@ def list_folder(root: str, path: str | None, can: Can = _allow_all) -> dict:
                 item["workflowFolder"] = entry.name in WORKFLOW_FOLDERS
                 folders.append(item)
             else:
+                # The .md beside a released document is the copy the AI reads, not a document: it is left
+                # out of what people see, so a folder of ten documents does not list twenty files. One
+                # released as a document in its own right has nothing beside it and is listed.
+                from . import markdown as _md
+                if _md.is_beside(entry.path):
+                    continue
                 item.update(size=st.st_size, readOnly=is_read_only(entry.path),
                             officeUri=open_uri(entry.path))
                 files.append(item)
@@ -385,6 +391,10 @@ def walk_search(start: str, text: str, can: Can = _allow_all, limit: int = 200,
             is_dir = entry.is_dir()
             if is_dir:
                 stack.append(entry.path)
+            else:
+                from . import markdown as _md
+                if _md.is_beside(entry.path):
+                    continue            # the AI's copy of a document is not a search result
             name = entry.name.lower()
             if words and all(w in name for w in words) and (is_dir or not folders_only):
                 found += 1
