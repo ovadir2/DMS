@@ -766,8 +766,8 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             # What the file's own name says its revision is (v21, Rev.7, version 3). The page offers it and
             # the person confirms it - a guess from a file name is a suggestion, never a decision.
             base, rev, _ext = files.parse_revision(os.path.basename(full))
-            out["revision"] = f"{rev:02d}" if rev else ""
-            out["revisionFrom"] = os.path.basename(full) if rev else ""
+            out["revision"] = f"{rev:02d}" if rev is not None else ""
+            out["revisionFrom"] = os.path.basename(full) if rev is not None else ""
             out["title"] = base
         return out
 
@@ -3963,7 +3963,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             rev = int(str(req.revision).strip())
         else:
             rev = files.parse_revision(os.path.basename(path))[1]
-        sp().update(doc["id"], {"DraftRevision": f"{rev or 1:02d}"})
+        sp().update(doc["id"], {"DraftRevision": f"{rev if rev is not None else 1:02d}"})
         sp().audit(document_id=doc["documentId"], event=s.choices["Created"], from_status="",
                    to_status=s.choices["Working"], actor=user.email,
                    details=f"Registered from the DMS page: {os.path.relpath(path, s.repository_root)}")
@@ -4051,7 +4051,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         if not may_add(user, place):
             raise HTTPException(403, "You do not have permission to save files in this folder")
         base, rev, ext = files.parse_revision(os.path.basename(current))
-        cur_rev = int(d["currentRevision"]) if str(d.get("currentRevision") or "").isdigit() else (rev or 1)
+        cur_rev = int(d["currentRevision"]) if str(d.get("currentRevision") or "").isdigit() else (rev if rev is not None else 1)
         new_rev = cur_rev + 1
         if file is not None and file.filename:
             ext = os.path.splitext(file.filename)[1] or ext
@@ -4128,7 +4128,11 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             raise HTTPException(409, f"{d.get('documentId')}: only a file in Current_ReadOnly can be shared")
         if not user.can(current):
             raise HTTPException(403, f"{d.get('documentId')}: you do not have access to this document")
-        rev = str(d.get("currentRevision") or files.parse_revision(os.path.basename(current))[1] or 1).zfill(2)
+        said = d.get("currentRevision")
+        if not str(said or "").strip():
+            found = files.parse_revision(os.path.basename(current))[1]
+            said = found if found is not None else 1
+        rev = str(said).zfill(2)
         return d, current, rev
 
     def is_skeleton(name: str) -> bool:

@@ -5910,6 +5910,33 @@ def test_no_employees_folder_at_all_is_said_plainly(tmp_path):
     assert r.status_code == 409 and "New-DmsFileServerTree" in r.json()["detail"]
 
 
+def test_revision_zero_is_a_revision(tmp_path):
+    """WI-30-01-V00 is revision 00, and the DMS used to make it 01: zero was read as "no revision at all"
+    everywhere it was written down. A document that starts at 00 keeps 00, and its next revision is 01."""
+    from dms_api import files, noworkflow
+    from dms_api.memory import MemorySharePoint
+    assert files.parse_revision("WI-30-01-V00 process.doc") == ("WI-30-01-process", 0, ".doc")
+
+    root = tmp_path / "Root"
+    q = root / "01_General" / "Quality and Standards" / "Fixes"
+    q.mkdir(parents=True)
+    f = q / "WI-30-01-V00 process.doc"
+    f.write_bytes(b"x")
+    s = Settings(repository_root=str(root), auth_mode="dev", dev_user=USER, sharepoint="memory", admins=[USER])
+    c = TestClient(create_app(s, MemorySharePoint(s)))
+
+    # what the register dialog offers before anything is registered
+    said = c.get("/api/classify", params={"path": str(f)}).json()
+    assert said["revision"] == "00" and said["revisionFrom"] == f.name, said
+
+    # released without workflow - the way most of these arrive
+    done = c.post("/api/files/release", json={"paths": [str(f)]}).json()["results"][0]
+    assert done["ok"], done
+    doc = [d for d in c.get("/api/documents").json() if d["documentId"] == done["documentId"]][0]
+    assert doc["currentRevision"] == "00", doc["currentRevision"]
+    assert noworkflow  # the path that wrote it
+
+
 def test_the_revision_is_read_from_the_file_name_and_confirmed(tmp_path):
     """A file that arrives as "Spec v21.docx" is revision 21, not 1 - whoever wrote that name meant it. The
     DMS reads it, offers it on the register dialog, and the person confirms or changes it."""

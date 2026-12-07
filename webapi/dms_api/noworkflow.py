@@ -80,7 +80,9 @@ def release(sp, s, path: str, owner: str, how: str, classify=None) -> dict:
             h.update(chunk)
     sha, now = h.hexdigest(), datetime.now(timezone.utc).isoformat()
     rel = os.path.relpath(path, s.repository_root)
-    rev = f"{files.parse_revision(os.path.basename(path))[1] or 1:02d}"
+    # a name that says V00 is revision 00 - zero is a revision, not the absence of one
+    _base, _rev, _ext = files.parse_revision(os.path.basename(path))
+    rev = f"{_rev if _rev is not None else 1:02d}"
     here = os.path.normcase(os.path.normpath(path))
     doc = next((d for d in sp.documents(refresh=True)
                 if d.get("currentUncPath") and os.path.normcase(os.path.normpath(d["currentUncPath"])) == here), None)

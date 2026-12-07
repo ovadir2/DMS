@@ -239,7 +239,9 @@ def _approve_like_the_dms(sp, s: Settings, it: dict, working: str, ftype, farea,
     c = s.choices
     rel = lambda p: os.path.relpath(p, s.repository_root)  # noqa: E731
     title = os.path.splitext(os.path.basename(working))[0]
-    rev = f"{files.parse_revision(os.path.basename(working))[1] or 1:02d}"
+    # V00 is a revision, and 0 is not "no revision": a document that arrives as WI-30-01-V00 is at 00
+    _base, _rev, _ext = files.parse_revision(os.path.basename(working))
+    rev = f"{_rev if _rev is not None else 1:02d}"
     # 1. registered in Working (as "Start workflow" on the page)
     doc = sp.create_document(title=title, path=working, document_type=ftype, document_area=farea,
                              owner_email=actor, control_mode=fmode, document_id=None)
