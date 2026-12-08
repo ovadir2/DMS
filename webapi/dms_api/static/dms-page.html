@@ -1760,7 +1760,7 @@ async function dropFiles(folder, files, moveHandles, how = 'work') {
     // DMS refusing). The file is simply sent again - twice - before anyone is told.
     let sent = false, here = false, last = '';
     for (let go = 0; go < 3 && !sent; go++) {
-      try { landed.push((await api('/api/files/upload', { method: 'POST', body: fd })).path); sent = true; }
+      try { landed.push((await sendUpload(fd)).path); sent = true; }
       catch (e) {
         last = e.message || String(e);
         // Already in the folder: that copy is in the DMS, so there is nothing to do and nothing wrong.
@@ -1900,7 +1900,7 @@ async function uploadDialog(folder) {
     [['cancel', T.cancel, 'light'], ['ok', T.ok]]);
   while (r.action === 'ok') {
     const fd = new FormData(r.form); fd.set('folder', folder); fd.set('overwrite', r.form.overwrite.checked ? 'true' : 'false'); fd.set('noWorkflow', 'true');
-    try { const x = await api('/api/files/upload', { method:'POST', body:fd }); $('#dlg').close();
+    try { const x = await sendUpload(fd); $('#dlg').close();
       state.view = 'browse'; state.folder = x.path.replace(/[\\/][^\\/]+$/, ''); await render();   // into Current_ReadOnly: the file, with Share
       if (x.traceError) alert(`${T.err}: ${x.traceError}`); return x; }
     catch (e) { note(`${T.err}: ${esc(e.message)}`, 'err'); r = await new Promise(res => $('#dlg-form').onsubmit = ev => { ev.preventDefault(); res({ action: ev.submitter?.value, form: ev.target }); }); }
@@ -2019,7 +2019,7 @@ async function newDocument(folder) {
   while (r.action === 'nowf') {                                // no workflow: straight to Current_ReadOnly, approved by DMS
     try {
       const fd = new FormData(); fd.set('folder', folder); fd.set('file', r.form.file.files[0]); fd.set('overwrite', 'false'); fd.set('noWorkflow', 'true');
-      await api('/api/files/upload', { method:'POST', body:fd });
+      await sendUpload(fd);
       $('#dlg').close(); render(); return;
     } catch (e) { note(`${T.err}: ${esc(e.message)}`, 'err'); r = await again(); }
   }
@@ -2028,7 +2028,7 @@ async function newDocument(folder) {
     if (r.action === 'submit' && approvers && !approvers.length) { note(T.apNone, 'err'); r = await again(); continue; }
     try {
       const fd = new FormData(); fd.set('folder', folder); fd.set('file', f.file.files[0]); fd.set('overwrite', 'false');
-      const up = await api('/api/files/upload', { method:'POST', body:fd });
+      const up = await sendUpload(fd);
       await api('/api/documents', { method:'POST', body:JSON.stringify({ path: up.path, title: f.title.value.trim() || null,
         documentType: f.documentType.value, documentArea: f.documentArea.value, controlMode: f.controlMode.value, submit: r.action === 'submit', approvers }) });
       $('#dlg').close(); refreshApprovals(); render(); return;
@@ -2294,6 +2294,13 @@ async function deleteItem(path, released) {
   } else if (!confirm(`${name}\n${T.confirmDel}`)) { return; }
   try { await api('/api/items/delete', { method:'POST', body:JSON.stringify({ path }) }); render(); }
   catch (e) { alert(`${T.err}: ${e.message}`); }
+}
+// Every upload carries the file's own date, so a document that goes straight to approved keeps the day it
+// was written instead of today. The browser gives it to us on the file itself (lastModified).
+function sendUpload(fd) {
+  const f = fd.get('file');
+  if (f && f.lastModified) fd.set('modified', String(f.lastModified));
+  return api('/api/files/upload', { method: 'POST', body: fd });
 }
 async function fileBlob(path) {
   const t = await token();

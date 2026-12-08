@@ -1152,9 +1152,13 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
 
     @app.post("/api/files/upload", status_code=201)
     def upload(folder: str = Form(...), file: UploadFile = File(...), overwrite: bool = Form(False),
-               noWorkflow: bool = Form(False), dropped: bool = Form(False),
+               noWorkflow: bool = Form(False), dropped: bool = Form(False), modified: float = Form(0),
                user: User = Depends(current_user)):
-        """Save a file from the user's PC into a folder of the repository (the user needs write access there)."""
+        """Save a file from the user's PC into a folder of the repository (the user needs write access there).
+
+        modified: when the file itself was last written, in milliseconds, as the PC has it. A document that
+        goes straight to approved keeps the date it was written - what it says about itself (approved 2019)
+        and what the folder says have to agree, or nobody can tell when a work instruction last changed."""
         target_dir = files.resolve(s.repository_root, folder)
         if not os.path.isdir(target_dir):
             raise HTTPException(404, "Folder not found")
@@ -1204,6 +1208,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             raise HTTPException(409, "A file with this name already exists in the folder") from None
         except (ValueError, PermissionError) as e:
             raise HTTPException(400, str(e)) from None
+        files.keep_modified(path, modified)                        # the date the file came with, not today
         if fresh:
             try:
                 from .file_service import _protect

@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import stat
+import time
 import uuid
 from collections.abc import Callable, Iterator
 from datetime import datetime, timezone
@@ -543,6 +544,33 @@ def copy_writable(source: str, target: str) -> str:
     shutil.copy2(source, target)
     os.chmod(target, os.stat(target).st_mode | stat.S_IWRITE)
     return target
+
+
+def keep_modified(path: str, when_ms: float) -> None:
+    """Put the file's own date back on it after it was written here: a document that arrives already
+    approved keeps the day it was written, so the folder and the document say the same thing.
+
+    A file that is already read only (released) has the flag taken off for the moment it takes, because
+    Windows refuses to set the time on a read-only file.
+    """
+    if not isinstance(when_ms, (int, float)) or when_ms <= 0:    # a caller inside the DMS passes nothing
+        return
+    when = when_ms / 1000.0
+    if when > time.time() + 86400:                 # a date in the future is a wrong clock, not a document
+        return
+    ro = is_read_only(path)
+    try:
+        if ro:
+            os.chmod(path, os.stat(path).st_mode | stat.S_IWRITE)
+        os.utime(path, (when, when))
+    except OSError:
+        pass                                       # the file is saved; its date is not worth failing for
+    finally:
+        if ro:
+            try:
+                os.chmod(path, os.stat(path).st_mode & ~stat.S_IWRITE & ~stat.S_IWGRP & ~stat.S_IWOTH)
+            except OSError:
+                pass
 
 
 def revision_name(base: str, rev: int, ext: str) -> str:

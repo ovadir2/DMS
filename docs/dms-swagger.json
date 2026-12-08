@@ -132,6 +132,11 @@
       "title": "Folder",
       "type": "string"
      },
+     "modified": {
+      "default": 0,
+      "title": "Modified",
+      "type": "number"
+     },
      "noWorkflow": {
       "default": false,
       "title": "Noworkflow",

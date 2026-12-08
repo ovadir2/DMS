@@ -5943,6 +5943,40 @@ def test_revision_zero_is_a_revision(tmp_path):
     assert "WI-30-01-process_Rev01_DRAFT.doc" in made, made      # 01, not 02
 
 
+def test_a_file_released_without_workflow_keeps_its_own_date(tmp_path):
+    """A work instruction written in 2019 and dropped in as approved today is still a 2019 document: the
+    date on the file is the date it was written, not the day it was brought in. Windows refuses to set the
+    time on a read-only file, and a released file is read only, so the flag comes off for that moment."""
+    import time as _time
+    from dms_api.memory import MemorySharePoint
+
+    root = tmp_path / "Root"
+    q = root / "01_General" / "Quality" / "Work instructions"
+    q.mkdir(parents=True)
+    s = Settings(repository_root=str(root), auth_mode="dev", dev_user=USER, sharepoint="memory", admins=[USER])
+    c = TestClient(create_app(s, MemorySharePoint(s)))
+
+    when = _time.mktime((2019, 3, 14, 9, 30, 0, 0, 0, -1))         # the day it was written
+    r = c.post("/api/files/upload", data={"folder": str(q), "noWorkflow": "true", "modified": str(when * 1000)},
+               files={"file": ("WI-30-00-Rev03.doc", b"a work instruction")})
+    assert r.status_code == 201, r.text
+    landed = r.json()["path"]
+    assert os.path.basename(os.path.dirname(landed)) == "Current_ReadOnly", landed
+    assert abs(os.path.getmtime(landed) - when) < 2, (os.path.getmtime(landed), when)
+    assert r.json()["document"]["currentRevision"] == "03", r.json()["document"]
+
+    # and the file is still read only, as a released document has to be
+    if os.name == "nt":
+        from dms_api.files import is_read_only
+        assert is_read_only(landed)
+
+    # a clock that says tomorrow is a wrong clock, not a document: the date is left as it was written
+    r = c.post("/api/files/upload", data={"folder": str(q), "modified": str((_time.time() + 86400 * 400) * 1000)},
+               files={"file": ("later.txt", b"x")})
+    assert r.status_code == 201, r.text
+    assert os.path.getmtime(r.json()["path"]) > _time.time() - 120
+
+
 def test_a_name_with_no_revision_starts_at_01_and_video_plays_in_the_browser(tmp_path):
     """Quality file names say the revision in their last two digits, with Rev, -Rev, V, -V or nothing at all
     before them. Where the name says nothing - "WI-33-55 work instruction" - the document starts at Rev01
@@ -5952,7 +5986,14 @@ def test_a_name_with_no_revision_starts_at_01_and_video_plays_in_the_browser(tmp
     from dms_api.memory import MemorySharePoint
 
     for name, want in [("WI-30-00-Rev03.doc", 3), ("WI-30-00 Rev06.doc", 6), ("WI-30-01-V00 x.doc", 0),
-                       ("WI-30-00-v12.doc", 12), ("WI-33-55 work instruction.doc", None)]:
+                       ("WI-30-00-v12.doc", 12), ("WI-33-55 work instruction.doc", None),
+                       # a form is numbered FO-xx-yyy with no revision in the number; after the words the
+                       # same rules hold, and the number itself is never mistaken for a revision
+                       ("FO-20-100.xlsx", None), ("FO-20-100 incoming inspection.xlsx", None),
+                       ("FO-20-100 incoming inspection Rev04.xlsx", 4),
+                       ("FO-20-100 incoming inspection-Rev04.xlsx", 4),
+                       ("FO-20-100 incoming inspection V02.xlsx", 2),
+                       ("FO-20-100 form V00.xlsx", 0), ("FO-20-100 \u05d8\u05d5\u05e4\u05e1 rev7.doc", 7)]:
         assert files.parse_revision(name)[1] == want, name
 
     root = tmp_path / "Root"
