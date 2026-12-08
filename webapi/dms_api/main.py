@@ -4051,7 +4051,10 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         if not may_add(user, place):
             raise HTTPException(403, "You do not have permission to save files in this folder")
         base, rev, ext = files.parse_revision(os.path.basename(current))
-        cur_rev = int(d["currentRevision"]) if str(d.get("currentRevision") or "").isdigit() else (rev if rev is not None else 1)
+        # The file name wins: the approved file is called _V00, so the next revision is 01 - not 02 because
+        # an older record, written when zero was read as "no revision", says 01.
+        cur_rev = rev if rev is not None else (int(d["currentRevision"])
+                                              if str(d.get("currentRevision") or "").isdigit() else 1)
         new_rev = cur_rev + 1
         if file is not None and file.filename:
             ext = os.path.splitext(file.filename)[1] or ext
@@ -4128,10 +4131,10 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             raise HTTPException(409, f"{d.get('documentId')}: only a file in Current_ReadOnly can be shared")
         if not user.can(current):
             raise HTTPException(403, f"{d.get('documentId')}: you do not have access to this document")
-        said = d.get("currentRevision")
+        found = files.parse_revision(os.path.basename(current))[1]       # the name wins, as everywhere else
+        said = found if found is not None else d.get("currentRevision")
         if not str(said or "").strip():
-            found = files.parse_revision(os.path.basename(current))[1]
-            said = found if found is not None else 1
+            said = 1
         rev = str(said).zfill(2)
         return d, current, rev
 
@@ -4542,7 +4545,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         if (d.get("title") or "") == old_base:
             values["Title"] = os.path.splitext(os.path.basename(path))[0]
         rev = files.parse_revision(os.path.basename(path))[1]
-        if rev:
+        if rev is not None:                                   # 00 is a revision: a rename to _V00 says so
             values["DraftRevision"] = f"{rev:02d}"
         sp().update(item_id, values)
         doc_id = d.get("documentId") or f"ID {item_id}"

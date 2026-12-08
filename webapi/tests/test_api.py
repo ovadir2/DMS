@@ -5936,6 +5936,12 @@ def test_revision_zero_is_a_revision(tmp_path):
     assert doc["currentRevision"] == "00", doc["currentRevision"]
     assert noworkflow  # the path that wrote it
 
+    # the next revision of a document whose file says 00 is 01, even where the record was written before the
+    r = c.post(f"/api/documents/{doc['id']}/revise", data={})
+    assert r.status_code == 200, r.text
+    made = sorted(p.name for p in q.rglob("*") if p.is_file())
+    assert "WI-30-01-process_Rev01_DRAFT.doc" in made, made      # 01, not 02
+
 
 def test_the_revision_is_read_from_the_file_name_and_confirmed(tmp_path):
     """A file that arrives as "Spec v21.docx" is revision 21, not 1 - whoever wrote that name meant it. The
