@@ -1112,7 +1112,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
                 path = doc_path(d) or ""
                 hay = " ".join([d.get("documentId") or "", d.get("title") or "", d.get("documentType") or "",
                                 os.path.basename(path.replace("\\", "/"))]).lower()
-                if all(w in hay for w in words) and visible(d, user):
+                if all(w in hay for w in words) and visible(d, user) and found_obsolete(path, user):
                     exact = (d.get("documentId") or "").lower() == q.strip().lower()
                     docs.append((not exact, {"kind": "document", "name": d.get("title"), "path": path, "document": with_key(d)}))
                     seen.add(os.path.normcase(path))
@@ -1133,6 +1133,17 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
                 if left <= 0:
                     break
         return out[:cap]
+
+    def found_obsolete(path: str, user: User) -> bool:
+        """A record whose file sits in Obsolete_ReadOnly is a search result only for someone with Modify on
+        the folder the document lives in - the same rule the file walk follows. Read and Execute on the
+        folder lets a person read what is in force, not be handed what was withdrawn."""
+        if not path:
+            return True
+        parts = os.path.normpath(path.replace("\\", os.sep)).split(os.sep)
+        if files.OBSOLETE not in parts:
+            return True
+        return files.may_see_obsolete(os.sep.join(parts[:parts.index(files.OBSOLETE)]), user.can)
 
     @app.post("/api/guide/create", status_code=201)
     def guide_create(key: str, customer: str, project: str | None = None, user: User = Depends(current_user)):

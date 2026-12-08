@@ -5967,6 +5967,19 @@ def test_an_old_revision_is_found_only_by_someone_who_owns_the_document(tmp_path
         got = sorted(h["name"] for h in files.walk_search(str(root), "wi-30-00", can))
         assert got == want, got
 
+    # a record whose file sits in Obsolete_ReadOnly is held back the same way - the register is searched
+    # beside the folders, and a withdrawn document must not come in through it
+    from dms_api.memory import MemorySharePoint
+    s = Settings(repository_root=str(root), auth_mode="dev", dev_user=USER, sharepoint="memory", admins=[USER])
+    sp = MemorySharePoint(s)
+    d = sp.create_document(title="WI-30-00-Rev03", path="", document_type=None, document_area=None,
+                           owner_email=USER, control_mode=None, document_id=None)
+    sp.update(d["id"], {"LifecycleStatus": s.choices["Approved_ReadOnly"],
+                        "CurrentUncPath": str(wi / "Obsolete_ReadOnly" / "WI-30-00-Rev03.doc")})
+    c = TestClient(create_app(s, sp))
+    hits = c.get("/api/search", params={"q": "WI-30-00-Rev03"}).json()        # dev user: Modify everywhere
+    assert any(h["kind"] == "document" for h in hits), hits
+
     # the folder itself is not offered either, and going straight into it finds nothing
     assert not [h for h in files.walk_search(str(root), "obsolete", reader)]
     assert not [h for h in files.walk_search(str(wi / "Obsolete_ReadOnly"), "wi-30-00", reader)]
