@@ -5943,6 +5943,36 @@ def test_revision_zero_is_a_revision(tmp_path):
     assert "WI-30-01-process_Rev01_DRAFT.doc" in made, made      # 01, not 02
 
 
+def test_an_old_revision_is_found_only_by_someone_who_owns_the_document(tmp_path):
+    """Obsolete_ReadOnly is kept so what the instruction said in 2019 can still be read, not so that whoever
+    searches for a work instruction is handed the old one beside the current one. A search shows it only to
+    someone AD gives Modify on the folder the document lives in."""
+    from dms_api import files
+
+    root = tmp_path / "Root"
+    wi = root / "01_General" / "Quality" / "Work instructions"
+    (wi / "Current_ReadOnly").mkdir(parents=True)
+    (wi / "Obsolete_ReadOnly").mkdir(parents=True)
+    (wi / "Current_ReadOnly" / "WI-30-00-Rev06.doc").write_bytes(b"in force")
+    (wi / "Obsolete_ReadOnly" / "WI-30-00-Rev03.doc").write_bytes(b"out of force")
+
+    def reader(path, access="read"):
+        return access == "read"                      # see everything, change nothing
+
+    def owner(path, access="read"):
+        return True                                  # Modify on the folder: the document is theirs
+
+    for can, want in [(reader, ["WI-30-00-Rev06.doc"]),
+                      (owner, ["WI-30-00-Rev03.doc", "WI-30-00-Rev06.doc"])]:
+        got = sorted(h["name"] for h in files.walk_search(str(root), "wi-30-00", can))
+        assert got == want, got
+
+    # the folder itself is not offered either, and going straight into it finds nothing
+    assert not [h for h in files.walk_search(str(root), "obsolete", reader)]
+    assert not [h for h in files.walk_search(str(wi / "Obsolete_ReadOnly"), "wi-30-00", reader)]
+    assert [h for h in files.walk_search(str(wi / "Obsolete_ReadOnly"), "wi-30-00", owner)]
+
+
 def test_a_file_released_without_workflow_keeps_its_own_date(tmp_path):
     """A work instruction written in 2019 and dropped in as approved today is still a 2019 document: the
     date on the file is the date it was written, not the day it was brought in. Windows refuses to set the

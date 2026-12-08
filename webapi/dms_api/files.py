@@ -375,11 +375,31 @@ def save_upload(root: str, folder: str, filename: str, stream: BinaryIO, max_byt
     return target
 
 
+OBSOLETE = "Obsolete_ReadOnly"
+
+
+def may_see_obsolete(folder: str, can: Can = _allow_all) -> bool:
+    """Obsolete_ReadOnly holds the revisions that are no longer in force. They are kept so a question about
+    what the instruction said in 2019 can still be answered - not so that whoever searches for a work
+    instruction is handed the old one beside the current one. Only someone AD gives Modify on the document
+    folder (the folder Obsolete_ReadOnly sits in) sees them in a search: the people who own the document.
+
+    `folder` is the folder Obsolete_ReadOnly is in, not Obsolete_ReadOnly itself.
+    """
+    return bool(can(folder, "write"))
+
+
 def walk_search(start: str, text: str, can: Can = _allow_all, limit: int = 200,
                 folders_only: bool = False) -> Iterator[dict]:
     """Files and folders under `start` whose name contains every word of `text` (any order, case-insensitive),
-    skipping what the user may not read. Stops after `limit` results."""
+    skipping what the user may not read. An old revision in Obsolete_ReadOnly is a result only for someone
+    with Modify on the folder the document lives in. Stops after `limit` results."""
     words, found, stack = text.lower().split(), 0, [start]
+    parts = os.path.normpath(start).split(os.sep)
+    if OBSOLETE in parts:                       # the search was started inside Obsolete_ReadOnly itself
+        above = os.sep.join(parts[:parts.index(OBSOLETE)])
+        if not may_see_obsolete(above, can):
+            return
     while stack and found < limit:
         current = stack.pop()
         try:
@@ -391,6 +411,8 @@ def walk_search(start: str, text: str, can: Can = _allow_all, limit: int = 200,
                 continue
             is_dir = entry.is_dir()
             if is_dir:
+                if entry.name == OBSOLETE and not may_see_obsolete(current, can):
+                    continue                    # not this person's old revisions, and not the folder either
                 stack.append(entry.path)
             else:
                 from . import markdown as _md
