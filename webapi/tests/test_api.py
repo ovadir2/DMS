@@ -5943,6 +5943,41 @@ def test_revision_zero_is_a_revision(tmp_path):
     assert "WI-30-01-process_Rev01_DRAFT.doc" in made, made      # 01, not 02
 
 
+def test_a_name_with_no_revision_starts_at_01_and_video_plays_in_the_browser(tmp_path):
+    """Quality file names say the revision in their last two digits, with Rev, -Rev, V, -V or nothing at all
+    before them. Where the name says nothing - "WI-33-55 work instruction" - the document starts at Rev01
+    and its next revision is 02. And a video is played by the browser itself: inline, with its own type on
+    it, so nothing is installed on the PC."""
+    from dms_api import files
+    from dms_api.memory import MemorySharePoint
+
+    for name, want in [("WI-30-00-Rev03.doc", 3), ("WI-30-00 Rev06.doc", 6), ("WI-30-01-V00 x.doc", 0),
+                       ("WI-30-00-v12.doc", 12), ("WI-33-55 work instruction.doc", None)]:
+        assert files.parse_revision(name)[1] == want, name
+
+    root = tmp_path / "Root"
+    q = root / "01_General" / "Quality" / "Work instructions"
+    q.mkdir(parents=True)
+    (q / "WI-33-55 work instruction.doc").write_bytes(b"x")
+    (q / "line.mp4").write_bytes(b"\x00\x00\x00 ftypisom")
+    s = Settings(repository_root=str(root), auth_mode="dev", dev_user=USER, sharepoint="memory", admins=[USER])
+    c = TestClient(create_app(s, MemorySharePoint(s)))
+
+    said = c.get("/api/classify", params={"path": str(q / "WI-33-55 work instruction.doc")}).json()
+    assert said["revision"] == "" and said["revisionFrom"] == "", said      # the name says nothing
+    done = c.post("/api/files/release", json={"paths": [str(q / "WI-33-55 work instruction.doc")]}).json()
+    doc = [d for d in c.get("/api/documents").json() if d["documentId"] == done["results"][0]["documentId"]][0]
+    assert doc["currentRevision"] == "01", doc["currentRevision"]           # no revision in the name: 01
+    assert c.post(f"/api/documents/{doc['id']}/revise", data={}).status_code == 200
+    assert any(p.name.endswith("_Rev02_DRAFT.doc") for p in q.rglob("*")), sorted(p.name for p in q.rglob("*"))
+
+    r = c.get("/api/files/download", params={"path": str(q / "line.mp4"), "inline": "true"})
+    assert r.status_code == 200 and r.headers["content-type"] == "video/mp4", r.headers
+    assert "attachment" not in r.headers.get("content-disposition", "")     # it plays, it is not saved
+    r = c.get("/api/files/download", params={"path": str(q / "line.mp4")})
+    assert "attachment" in r.headers.get("content-disposition", "")         # Download still downloads
+
+
 def test_the_revision_is_read_from_the_file_name_and_confirmed(tmp_path):
     """A file that arrives as "Spec v21.docx" is revision 21, not 1 - whoever wrote that name meant it. The
     DMS reads it, offers it on the register dialog, and the person confirms or changes it."""

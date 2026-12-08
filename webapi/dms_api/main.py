@@ -4800,16 +4800,24 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         return FileResponse(full, filename=os.path.basename(full))
 
     @app.get("/api/files/download")
-    def download(path: str, user: User = Depends(current_user)):
+    def download(path: str, inline: bool = False, user: User = Depends(current_user)):
         """The file itself, for someone AD lets read it. The DMS reads it with its own account: an approver
-        needs no rights on the file server."""
+        needs no rights on the file server.
+
+        inline=true hands it over to be played or shown in the browser rather than saved: a video or a
+        recording plays in the tab, with its own type on it, and the browser asks for the piece it needs
+        instead of the whole file."""
+        import mimetypes
         full = files.resolve(s.repository_root, path)
         if not files.is_file(full):
             raise HTTPException(404, "File not found")
         if not may_read(user, full):
             raise HTTPException(403, "You do not have access to this file")
         log(user, "download", full)
-        return FileResponse(full, filename=os.path.basename(full))
+        if not inline:
+            return FileResponse(full, filename=os.path.basename(full))
+        kind = mimetypes.guess_type(full)[0] or "application/octet-stream"
+        return FileResponse(full, media_type=kind, headers={"Content-Disposition": "inline"})
 
     if review_on() and s.file_service_seconds > 0:
         # A copy nobody is working in does not wait for the next person to take a document out: the DMS looks
