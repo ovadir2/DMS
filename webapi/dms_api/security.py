@@ -12,7 +12,7 @@ import os
 
 from dataclasses import dataclass, field
 
-READ, WRITE = "read", "write"
+READ, WRITE, MODIFY = "read", "write", "modify"
 TOKEN_HEADER = "MS-ASPNETCORE-WINAUTHTOKEN"          # the ASP.NET Core module (ANCM) forwards the user's token here
 TOKEN_HEADERS = (TOKEN_HEADER, "X-IIS-WindowsAuthToken")   # HttpPlatformHandler calls the same thing X-IIS-WindowsAuthToken
 
@@ -51,8 +51,13 @@ MAXIMUM_ALLOWED = 0x02000000
 # taken out, rights given on the share and not on the folder - does not, and the person was then told they
 # may not save here while Explorer let them. Adding a file needs exactly these two bits.
 NEEDED = {READ: 0x0001 | 0x0080,                 # FILE_READ_DATA (list a folder) | FILE_READ_ATTRIBUTES
-          WRITE: 0x0002 | 0x0004}                # FILE_WRITE_DATA (add a file) | FILE_APPEND_DATA (add a folder)
-STRICT = {READ: FILE_GENERIC_READ, WRITE: FILE_GENERIC_WRITE}
+          WRITE: 0x0002 | 0x0004,                # FILE_WRITE_DATA (add a file) | FILE_APPEND_DATA (add a folder)
+          # Modify, as Explorer's own tick means it: Write and the right to remove what is there. Write
+          # alone - which a folder often hands out by inheritance - is not Modify, and the difference is
+          # what tells the people who own the documents in a folder from the people who may only add to it.
+          MODIFY: 0x0002 | 0x0004 | 0x10000 | 0x0040}   # ... | DELETE | FILE_DELETE_CHILD
+STRICT = {READ: FILE_GENERIC_READ, WRITE: FILE_GENERIC_WRITE,
+          MODIFY: FILE_GENERIC_WRITE | 0x10000 | 0x0040}
 
 
 def _needed(access: str) -> int:

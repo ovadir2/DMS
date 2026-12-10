@@ -5982,10 +5982,16 @@ def test_an_old_revision_is_found_only_by_someone_who_owns_the_document(tmp_path
     def reader(path, access="read"):
         return access == "read"                      # see everything, change nothing
 
+    def filer(path, access="read"):
+        return access in ("read", "write")           # Write by inheritance: may add, may not remove
+
     def owner(path, access="read"):
         return True                                  # Modify on the folder: the document is theirs
 
+    # Write alone is not Modify: a folder often gives Write by inheritance to whoever may file documents
+    # there, and that is not the person the old revisions are kept for.
     for can, want in [(reader, ["WI-30-00-Rev06.doc"]),
+                      (filer, ["WI-30-00-Rev06.doc"]),
                       (owner, ["WI-30-00-Rev03.doc", "WI-30-00-Rev06.doc"])]:
         got = sorted(h["name"] for h in files.walk_search(str(root), "wi-30-00", can))
         assert got == want, got
@@ -6006,6 +6012,7 @@ def test_an_old_revision_is_found_only_by_someone_who_owns_the_document(tmp_path
     # the folder itself is not offered either, and going straight into it finds nothing
     assert not [h for h in files.walk_search(str(root), "obsolete", reader)]
     assert not [h for h in files.walk_search(str(wi / "Obsolete_ReadOnly"), "wi-30-00", reader)]
+    assert not [h for h in files.walk_search(str(wi / "Obsolete_ReadOnly"), "wi-30-00", filer)]
     assert [h for h in files.walk_search(str(wi / "Obsolete_ReadOnly"), "wi-30-00", owner)]
 
 

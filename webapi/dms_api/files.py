@@ -384,9 +384,11 @@ def may_see_obsolete(folder: str, can: Can = _allow_all) -> bool:
     instruction is handed the old one beside the current one. Only someone AD gives Modify on the document
     folder (the folder Obsolete_ReadOnly sits in) sees them in a search: the people who own the document.
 
-    `folder` is the folder Obsolete_ReadOnly is in, not Obsolete_ReadOnly itself.
+    `folder` is the folder Obsolete_ReadOnly is in, not Obsolete_ReadOnly itself. Modify means Modify:
+    Write on its own, which a folder hands out by inheritance to people who may file documents there, is
+    not enough - what is asked for is the right to change and remove what is already in the folder.
     """
-    return bool(can(folder, "write"))
+    return bool(can(folder, "modify"))      # Modify, as Explorer ticks it - Write alone is not it
 
 
 def walk_search(start: str, text: str, can: Can = _allow_all, limit: int = 200,

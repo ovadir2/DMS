@@ -600,12 +600,12 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             # A super user asks it about an account they are looking into (dms-lab, an approver), which is
             # the honest way to answer "would this person find the superseded revisions here".
             only_admin(user, "ask about another account")
-            said = {a: security.may_see(account, full, a) for a in ("read", "write")}
+            said = {a: security.may_see(account, full, a) for a in ("read", "write", "modify")}
             return {"path": full, "user": account, "rightsAre": f"{account}, by their AD groups alone",
                     "how": "AD groups (AuthZ)" if said["read"] is not None else
                            "the question cannot be answered here (not Windows, no domain, or no such account)",
-                    "read": said["read"], "write": said["write"],
-                    "findsObsoleteRevisions": bool(said["write"]),
+                    "read": said["read"], "write": said["write"], "modify": said["modify"],
+                    "findsObsoleteRevisions": bool(said["modify"]),
                     "dmsManaged": files.in_workflow_folder(s.repository_root, full),
                     "exists": files.exists(full)}
         granted = security.granted_mask(user, full)
@@ -620,8 +620,9 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
                 "how": "AD groups (AuthZ)" if user.ad is not None else
                        ("the user's Windows token" if user.token is not None else "no AD check in this DMS run"),
                 "granted": hex(granted), "has": sorted(n for n, b in bits.items() if granted & b),
-                "needs": {"read": hex(security.NEEDED["read"]), "write": hex(security.NEEDED["write"])},
+                "needs": {k: hex(v) for k, v in security.NEEDED.items()},
                 "read": user.can(full, "read"), "write": user.can(full, "write"),
+                "modify": user.can(full, "modify"),
                 "dmsManaged": files.in_workflow_folder(s.repository_root, full),
                 "blueprintKind": kind or "", "canWriteHere": files.list_folder(s.repository_root, full,
                                                                               user.can).get("canWrite"),
