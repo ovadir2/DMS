@@ -1,9 +1,13 @@
-"""One pass over the file server: a Markdown copy beside every file in Current_ReadOnly.
+"""One pass over the file server: a Markdown copy beside every released file, in force or superseded.
 
 The DMS writes <document>.md beside a document when it is approved, and the upkeep pass fills in what is
-missing for the documents it knows. This writes one for everything that is in a Current_ReadOnly folder,
-whether or not it carries a record - a file released by hand, or approved before the DMS wrote Markdown at
-all, is otherwise invisible to the AI.
+missing for the documents it knows. This writes one for everything in a Current_ReadOnly folder, whether or
+not it carries a record - a file released by hand, or approved before the DMS wrote Markdown at all, is
+otherwise invisible to the AI - and for everything in Obsolete_ReadOnly, so that a question about what a
+document said before it was changed can be answered. Those are offered only to somebody with Modify on the
+folder the document lives in; the DMS keeps that rule where it is asked, not by leaving the file unreadable.
+
+Submitted is the workflow's queue and keeps no Markdown: a copy left there by an older DMS is removed.
 
     cd C:\\DMS-Pilot\\app\\webapi
     .venv\\Scripts\\python.exe -m dms_api.backfill            # what it would write
@@ -19,8 +23,8 @@ import sys
 from .config import Settings
 
 log = logging.getLogger("dms_api.backfill")
-FOLDER = "current_readonly"
-OBSOLETE = ("obsolete_readonly", "submitted")   # a Markdown has no business there
+FOLDERS = ("current_readonly", "obsolete_readonly")   # released: in force, and what it replaced
+NO_MARKDOWN = ("submitted",)                          # the workflow's queue: a Markdown has no business there
 # A PDF is read too - it is a document, and what it says is what the AI should answer from. Only what has
 # no text to take (a picture, an archive) and the Markdown itself are passed over.
 SKIP = (".md", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".svg", ".ico", ".zip", ".7z", ".rar", ".exe", ".dll")
@@ -56,9 +60,8 @@ def run(root: str, write: bool, report: str = "", rewrite: bool = False) -> int:
     done = skipped = failed = 0
     rows: list[tuple] = []
     for folder, dirs, names in os.walk(root):
-        if os.path.basename(folder).lower() in OBSOLETE:
-            # The Markdown is what the AI reads, and it answers from the revision in force: a copy left in
-            # Obsolete_ReadOnly by an older DMS would have it quoting a revision that was replaced.
+        if os.path.basename(folder).lower() in NO_MARKDOWN:
+            # A document under approval is nobody's to read yet, so nothing in Submitted carries a Markdown.
             for name in names:
                 if not name.lower().endswith(".md"):
                     continue
@@ -68,13 +71,13 @@ def run(root: str, write: bool, report: str = "", rewrite: bool = False) -> int:
                     try:
                         os.chmod(stale, os.stat(stale).st_mode | 0o200)
                         os.remove(stale)
-                        rows.append(("removed", stale, "Markdown lives in Current_ReadOnly only"))
+                        rows.append(("removed", stale, "a document under approval carries no Markdown"))
                     except OSError as e:
                         print(f"FAILED       {stale}: {e}")
                         rows.append(("failed", stale, str(e)))
                         failed += 1
             continue
-        if os.path.basename(folder).lower() != FOLDER:
+        if os.path.basename(folder).lower() not in FOLDERS:
             continue
         for name in names:
             path = os.path.join(folder, name)

@@ -3044,6 +3044,14 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
                                                    description="ndjson streams one document per line, so a "
                                                                "repository of thousands is read as it is "
                                                                "built, at a flat memory cost on both sides"),
+                               obsolete: bool = Query(False, description="Also the superseded revisions in "
+                                                                         "the Obsolete_ReadOnly folders, with "
+                                                                         "the Markdown beside each. They carry "
+                                                                         "inForce false and needsModify: only "
+                                                                         "somebody with Modify on that folder "
+                                                                         "may be answered from them, which is "
+                                                                         "what a question about what a "
+                                                                         "document said before needs"),
                                manifest: bool = Query(False, description="Only the shape of the answer - how "
                                                                          "many documents, how many bytes, "
                                                                          "and the tag of the whole set - so "
@@ -3065,10 +3073,12 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
                 if p:
                     known[os.path.normcase(os.path.normpath(p))] = d
         out, seen = [], set()
+        want = ("current_readonly", "obsolete_readonly") if obsolete else ("current_readonly",)
         for folder, dirs, names in os.walk(s.repository_root):
-            if os.path.basename(folder).lower() != "current_readonly":
+            if os.path.basename(folder).lower() not in want:
                 dirs[:] = [x for x in dirs if not x.startswith(".")]
                 continue
+            superseded = os.path.basename(folder).lower() == "obsolete_readonly"
             if not api_may_see(who, folder):              # the account the application acts as, folder first
                 continue
             # One entry per released file, each with the Markdown that was written for it. Two documents
@@ -3119,6 +3129,18 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
                         # A card stands for a file with no text in it (a drawing, a scan): the AI can name
                         # the document but there is nothing to read, so an index built on text skips it.
                         "readable": bool(md) and not str(head.get("Content", "")).startswith("not readable")}
+                if superseded:
+                    # A revision that is no longer in force. It is in the answer so that "what did this say
+                    # before it was changed" can be answered at all; whether it may be used is the asking
+                    # person's Modify on the folder the document lives in, named here so an index can tell.
+                    item.update(inForce=False, needsModify=os.path.dirname(folder),
+                                DocRev=item["DocRev"] or (f"{files.parse_revision(name)[1]:02d}"
+                                                          if name and files.parse_revision(name)[1] is not None
+                                                          else ""))
+                    if ticket and not files.may_see_obsolete(os.path.dirname(folder),
+                                                             lambda f, a="modify": security.may_see(
+                                                                 who.get("as") or "", f, a) is not False):
+                        continue                  # asked for a person: not theirs unless they have Modify
                 # What an index needs to do its work without a second call: where to fetch each file from
                 # (the DMS, with the same ticket), when it last changed, and a stamp that changes only when
                 # the file does - so a run that has seen it already can skip it.

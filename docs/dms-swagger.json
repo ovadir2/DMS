@@ -893,6 +893,18 @@
       }
      },
      {
+      "description": "Also the superseded revisions in the Obsolete_ReadOnly folders, with the Markdown beside each. They carry inForce false and needsModify: only somebody with Modify on that folder may be answered from them, which is what a question about what a document said before needs",
+      "in": "query",
+      "name": "obsolete",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Also the superseded revisions in the Obsolete_ReadOnly folders, with the Markdown beside each. They carry inForce false and needsModify: only somebody with Modify on that folder may be answered from them, which is what a question about what a document said before needs",
+       "title": "Obsolete",
+       "type": "boolean"
+      }
+     },
+     {
       "description": "Only the shape of the answer - how many documents, how many bytes, and the tag of the whole set - so an index knows in one cheap call whether anything changed",
       "in": "query",
       "name": "manifest",

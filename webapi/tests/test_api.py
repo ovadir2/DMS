@@ -1979,7 +1979,9 @@ def test_a_legacy_xls_is_read_for_the_ai(tmp_path):
 
 def test_backfill_writes_markdown_beside_every_released_file(tmp_path, capsys, monkeypatch):
     """One pass for the files that were released before the DMS wrote Markdown at all, or released by hand:
-    without it they are in Current_ReadOnly and the AI cannot read them."""
+    without it they are in Current_ReadOnly and the AI cannot read them. It covers the superseded revisions
+    too, so that what a document said before it was changed can be answered; a document still under
+    approval keeps no Markdown, and one left in Submitted by an older DMS is taken away."""
     from dms_api import backfill
     root = tmp_path / "Root"
     cur = root / "01_General" / "Q" / "Current_ReadOnly"
@@ -1990,6 +1992,12 @@ def test_backfill_writes_markdown_beside_every_released_file(tmp_path, capsys, m
     (cur / "photo.png").write_bytes(b"x")
     (cur / "QP-3.pdf").write_bytes(b"x")                                 # a PDF is a document: it gets one too
     (root / "01_General" / "Q" / "draft.docx").write_bytes(b"x")          # not released: not its business
+    old = root / "01_General" / "Q" / "Obsolete_ReadOnly"
+    old.mkdir(parents=True)
+    (old / "QP-1-Rev01.docx").write_bytes(b"x")                          # superseded: read, for its owners
+    sub = root / "01_General" / "Q" / "Submitted"
+    sub.mkdir(parents=True)
+    write_over(sub / "QP-9.md", "under approval: nobody reads this yet")
     monkeypatch.setattr(backfill, "_register", lambda s: {})
     written = []
     monkeypatch.setattr("dms_api.markdown.write_beside", lambda path, doc=None: written.append(path) or path)
@@ -1998,7 +2006,9 @@ def test_backfill_writes_markdown_beside_every_released_file(tmp_path, capsys, m
     assert "would write" in capsys.readouterr().out
 
     assert backfill.run(str(root), write=True) == 0
-    assert written == [str(cur / "QP-1.docx"), str(cur / "QP-3.pdf")]     # the ones that had none
+    assert sorted(written) == sorted([str(cur / "QP-1.docx"), str(cur / "QP-3.pdf"),
+                                      str(old / "QP-1-Rev01.docx")]), written
+    assert not (sub / "QP-9.md").exists()                                # the queue keeps no Markdown
 
 
 def test_the_catch_up_pass_reads_a_legacy_doc_through_its_pdf(tmp_path, monkeypatch):

@@ -1,9 +1,13 @@
 ﻿<#
 .SYNOPSIS
-    Writes the Markdown copy (.md) beside every file in Current_ReadOnly, in one pass.
+    Writes the Markdown copy (.md) beside every released file - in force and superseded - in one pass.
 .DESCRIPTION
     The DMS writes <document>.md when a document is approved. Anything released before that existed, or
     released by hand, has none - and the AI cannot read it at all. This is the one-time catch-up.
+
+    It covers Current_ReadOnly and Obsolete_ReadOnly: a superseded revision is read so that a question
+    about what a document said before it was changed can be answered, and the DMS offers those files only
+    to somebody with Modify on the folder the document lives in. Submitted keeps no Markdown.
 
     It says what it would write and changes nothing until -Write.
 .EXAMPLE
