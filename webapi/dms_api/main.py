@@ -1313,6 +1313,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         obsolete = None
         if old and files.is_file(old):                           # a new revision: the approved one becomes obsolete
             obsolete = _move(old, os.path.join(folder, "Obsolete_ReadOnly", os.path.basename(old)))
+            markdown.move_beside(old, obsolete)        # the AI's copy goes with it, never left behind
             _set_read_only(obsolete, True)
             from .file_service import _drop_markdown
             _drop_markdown(old)                # the AI never quotes a revision that is no longer in force
@@ -1498,6 +1499,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         folder = os.path.dirname(os.path.dirname(full))          # the document's own folder, above Current_ReadOnly
         _drop_markdown(full)                                     # before the move: it is named after the file
         target = _move(full, os.path.join(folder, "Obsolete_ReadOnly", os.path.basename(full)))
+        markdown.move_beside(full, target)             # the AI's copy goes with it, never left behind
         _set_read_only(target, True)
         try:
             sp().update(d["id"], {"CurrentUncPath": "", "LifecycleStatus": c["Archived"]})
@@ -2500,7 +2502,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
 
     @app.get("/api/v1/documents")
     def api_documents(request: Request, customer: str = "", q: str = "", since: str = "",
-                      with_markdown: bool = True):
+                      with_markdown: bool = True, with_obsolete: bool = False):
         """Every approved document the DMS holds, with the file that is in force and the Markdown beside it.
 
         This is what the company's AI reads from: it asks the DMS which documents are approved and where
@@ -2547,9 +2549,33 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
                 md = markdown.path_for(path, existing=True)
                 item["markdown"] = md if md and files.is_file(md) else ""
             out.append(item)
+        # The superseded revisions, for a RAG index that is asked what a document said before it was
+        # changed. They carry needsModify: only somebody with Modify on the folder the document lives in
+        # may be answered from them, which is the rule the DMS itself follows on its own page.
+        obsolete = []
+        if with_obsolete:
+            for d in list(out):
+                folder = os.path.join(d["folder"], "..", files.OBSOLETE)
+                folder = os.path.normpath(folder)
+                if not os.path.isdir(folder) or not api_may_see(who, folder):
+                    continue
+                for e in sorted(os.scandir(folder), key=lambda x: x.name.lower()):
+                    if not e.is_file() or markdown.is_beside(e.path):
+                        continue
+                    rev = files.parse_revision(e.name)[1]
+                    md = markdown.path_for(e.path, existing=True) if with_markdown else None
+                    obsolete.append({"documentId": d["documentId"], "title": d["title"],
+                                     "revision": f"{rev:02d}" if rev is not None else "",
+                                     "type": d["type"], "area": d["area"], "customer": d["customer"],
+                                     "status": "Obsolete_ReadOnly", "inForce": False,
+                                     "needsModify": os.path.dirname(folder),
+                                     "supersededBy": d["revision"], "path": e.path,
+                                     "folder": folder, "markdown": md if md and files.is_file(md) else ""})
         out.sort(key=lambda x: (x["customer"].lower(), x["title"].lower()))
-        logger.info("api %s GET /api/v1/documents -> %d, %d with no file", who["name"], len(out), missing)
-        return JSONResponse({"documents": out, "count": len(out), "withoutFile": missing},
+        logger.info("api %s GET /api/v1/documents -> %d, %d with no file, %d superseded",
+                    who["name"], len(out), missing, len(obsolete))
+        return JSONResponse({"documents": out, "count": len(out), "withoutFile": missing,
+                             **({"obsolete": obsolete, "obsoleteCount": len(obsolete)} if with_obsolete else {})},
                             headers={"Cache-Control": "no-store"})
 
     @app.get("/api/v1/search")
@@ -3849,8 +3875,11 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             terms = [t for t in terms if t.lower() != cust["name"].lower()] or terms
         idx = register_index()
         found: list[tuple[float, str, float]] = []
+        # The superseded revisions are read for whoever owns the folder (Modify): they are the people who
+        # ask what the instruction said before it was changed. For everyone else the AI does not see them.
         walk = (e for root in ([start] if start != s.repository_root else search_roots())
-                for e in finder.walk_files(root, lambda p: user.can(p)))
+                for e in finder.walk_files(root, lambda p: user.can(p),
+                                           see_obsolete=lambda f: files.may_see_obsolete(f, user.can)))
         for e in walk:
             rel = os.path.relpath(e.path, s.repository_root)
             sc = finder.score(rel, e.name, terms, kind_folder, plan.get("extensions") or [])

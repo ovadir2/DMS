@@ -1625,9 +1625,10 @@ def test_an_approved_document_gets_its_markdown_beside_it(tmp_path):
 
 
 def test_the_markdown_follows_the_revision_in_force(tmp_path):
-    """What the company's AI reads is the revision in force, and nothing else. When a new one is approved the
-    old one keeps its file in Obsolete_ReadOnly as the record of what it said, but its Markdown is removed -
-    a copy there would answer questions from a revision nobody may follow."""
+    """What the company's AI answers from is the revision in force. When a new one is approved the old one
+    keeps its file in Obsolete_ReadOnly - and its Markdown goes with it, so whoever owns the folder (Modify)
+    can still ask what the instruction said before it was changed. What must never happen is the Markdown
+    staying behind in Current_ReadOnly, orphaned beside a document that is no longer there."""
     from dms_api import file_service
     from dms_api.memory import MemorySharePoint
     root = tmp_path / "Root"
@@ -1656,7 +1657,9 @@ def test_the_markdown_follows_the_revision_in_force(tmp_path):
     now = list((q / "Current_ReadOnly").glob("*.md"))
     assert len(now) == 1 and "revision two" in now[0].read_text(encoding="utf-8")
     assert (q / "Obsolete_ReadOnly" / "Quote.txt").exists()                 # the old revision is kept as a record
-    assert not list((q / "Obsolete_ReadOnly").glob("*.md"))                 # but the AI is not to read it
+    old_md = list((q / "Obsolete_ReadOnly").glob("*.md"))                   # its Markdown moved with it
+    assert len(old_md) == 1 and "revision one" in old_md[0].read_text(encoding="utf-8"), old_md
+    assert now[0].parent.name == "Current_ReadOnly"                         # nothing orphaned behind
 
 
 def test_a_procedure_comes_out_as_a_procedure(tmp_path):
@@ -5941,6 +5944,42 @@ def test_revision_zero_is_a_revision(tmp_path):
     assert r.status_code == 200, r.text
     made = sorted(p.name for p in q.rglob("*") if p.is_file())
     assert "WI-30-01-process_Rev01_DRAFT.doc" in made, made      # 01, not 02
+
+
+def test_the_ai_index_can_be_asked_for_the_superseded_revisions_too(tmp_path):
+    """A question like "what did this instruction say before it was changed" is answered from
+    Obsolete_ReadOnly, so the index can be asked for those files and the Markdown beside them. They carry
+    needsModify: only somebody with Modify on the folder the document lives in may be answered from them."""
+    from dms_api.memory import MemorySharePoint
+
+    root = tmp_path / "Root"
+    q = root / "01_General" / "Quality" / "Work instructions"
+    (q / "Current_ReadOnly").mkdir(parents=True)
+    (q / "Obsolete_ReadOnly").mkdir(parents=True)
+    (q / "Current_ReadOnly" / "WI-30-00-Rev06.txt").write_text("in force", encoding="utf-8")
+    (q / "Obsolete_ReadOnly" / "WI-30-00-Rev03.txt").write_text("what it said in 2019", encoding="utf-8")
+    (q / "Obsolete_ReadOnly" / "WI-30-00-Rev03.md").write_text("# Rev03\n\nwhat it said in 2019", encoding="utf-8")
+
+    s = Settings(repository_root=str(root), auth_mode="dev", dev_user=USER, sharepoint="memory", admins=[USER])
+    s.api_keys = {"k": {"name": "rag", "scopes": ["documents"], "as": "svc_rag@rh.co.il"}}
+    sp = MemorySharePoint(s)
+    d = sp.create_document(title="WI-30-00", path="", document_type=None, document_area=None,
+                           owner_email=USER, control_mode=None, document_id=None)
+    sp.update(d["id"], {"LifecycleStatus": s.choices["Approved_ReadOnly"], "CurrentRevision": "06",
+                        "CurrentUncPath": str(q / "Current_ReadOnly" / "WI-30-00-Rev06.txt")})
+    c = TestClient(create_app(s, sp))
+    key = {"X-DMS-Api-Key": "k"}
+
+    plain = c.get("/api/v1/documents", headers=key).json()
+    assert "count" in plain, plain
+    assert plain["count"] == 1 and "obsolete" not in plain                 # unchanged unless it is asked for
+
+    both = c.get("/api/v1/documents", params={"with_obsolete": "true"}, headers=key).json()
+    assert both["count"] == 1 and both["obsoleteCount"] == 1, both
+    old = both["obsolete"][0]
+    assert old["revision"] == "03" and old["supersededBy"] == "06" and old["inForce"] is False, old
+    assert old["markdown"].endswith("WI-30-00-Rev03.md"), old                # the AI's copy beside it
+    assert old["needsModify"].endswith("Work instructions"), old            # and on whose Modify it hangs
 
 
 def test_acting_as_someone_carries_their_own_ad_rights_even_when_they_are_a_super_user(monkeypatch):

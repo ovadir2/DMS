@@ -373,6 +373,8 @@ def run_once(sp, s: Settings, only: str = "") -> dict:
                 old = d.get("currentUncPath")
                 if _under_root(s.repository_root, old) and os.path.isfile(old):
                     obsolete = _move(old, os.path.join(folder, "Obsolete_ReadOnly", os.path.basename(old)))
+                    from . import markdown as _md
+                    _md.move_beside(old, obsolete)     # the AI's copy goes with it, never left behind
                     _set_read_only(obsolete, True)
                     _drop_markdown(old)                # the AI never quotes a revision that is not in force
                 current_name = re.sub(r"_DRAFT(?=\.[^.]+$|$)", "", name, flags=re.I)

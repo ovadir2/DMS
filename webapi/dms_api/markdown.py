@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import stat
 import zipfile
 from datetime import datetime, timezone
 from xml.etree import ElementTree
@@ -489,6 +490,31 @@ def path_for(path: str, *, existing: bool = False) -> str | None:
             return full if not existing else (full if os.path.isfile(full) else None)
         return plain
     return None if existing else plain
+
+
+def move_beside(old: str, new: str) -> str | None:
+    """The document moved - to Obsolete_ReadOnly, usually - and its Markdown goes with it.
+
+    Left behind, the Markdown is an orphan in Current_ReadOnly: the document it was written for is not
+    there any more, and the AI would keep answering from a revision that is out of force as though it were
+    the one in force. Beside the superseded file it is still readable, and says which revision it is.
+    """
+    import shutil
+
+    was = path_for(old, existing=True)
+    if not was or not os.path.isfile(was):
+        return None
+    to = path_for(new)
+    try:
+        os.makedirs(os.path.dirname(to), exist_ok=True)
+        if os.path.exists(to):
+            os.chmod(to, os.stat(to).st_mode | stat.S_IWRITE)
+            os.remove(to)
+        os.chmod(was, os.stat(was).st_mode | stat.S_IWRITE)
+        shutil.move(was, to)
+        return to
+    except OSError:
+        return None
 
 
 def write_beside(path: str, doc: dict | None = None) -> str | None:

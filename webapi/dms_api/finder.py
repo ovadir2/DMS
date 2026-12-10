@@ -20,9 +20,15 @@ def keywords(text: str) -> list[str]:
     return [w for w in words if len(w) > 1 and w not in STOP][:8]
 
 
-def walk_files(start: str, can_dir: Callable[[str], bool], max_files: int = 20000) -> Iterator[os.DirEntry]:
-    """Files under `start`. Folders the user may not read are skipped with everything inside them.
-    Superseded revisions (Obsolete_ReadOnly) and the workflow queue (Submitted) are not offered."""
+def walk_files(start: str, can_dir: Callable[[str], bool], max_files: int = 20000,
+               see_obsolete: Callable[[str], bool] | None = None) -> Iterator[os.DirEntry]:
+    """Files under `start`. Folders the user may not read are skipped with everything inside them. The
+    workflow queue (Submitted) is never offered.
+
+    Superseded revisions (Obsolete_ReadOnly) are offered to whoever `see_obsolete` says may have them -
+    the people with Modify on the folder the document lives in, who own it and are the ones who ask what
+    the instruction said before. For everybody else they are not there at all.
+    """
     stack, seen = [start], 0
     while stack and seen < max_files:
         current = stack.pop()
@@ -34,7 +40,11 @@ def walk_files(start: str, can_dir: Callable[[str], bool], max_files: int = 2000
             if is_hidden(e):
                 continue
             if e.is_dir():
-                if e.name not in (WORKFLOW_FOLDERS[1], WORKFLOW_FOLDERS[3]) and can_dir(e.path):
+                if e.name == WORKFLOW_FOLDERS[1]:                    # Submitted: nobody's to read
+                    continue
+                if e.name == WORKFLOW_FOLDERS[3] and not (see_obsolete and see_obsolete(current)):
+                    continue
+                if can_dir(e.path):
                     stack.append(e.path)
             else:
                 seen += 1
