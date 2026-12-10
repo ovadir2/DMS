@@ -611,7 +611,12 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
                 "read": user.can(full, "read"), "write": user.can(full, "write"),
                 "dmsManaged": files.in_workflow_folder(s.repository_root, full),
                 "blueprintKind": kind or "", "canWriteHere": files.list_folder(s.repository_root, full,
-                                                                              user.can).get("canWrite")}
+                                                                              user.can).get("canWrite"),
+                # Why a search does or does not hand this person the superseded revisions kept beside the
+                # document: Modify on the folder the document lives in, and nothing else.
+                "findsObsoleteRevisions": found_obsolete(os.path.join(full, files.OBSOLETE, "x"), user),
+                "rightsAre": (f"{user.email}, who a super user is acting as" if user.acting_from else user.email)
+                             + ("; a DMS super user is not held to AD here" if is_admin(user) else "")}
 
     @app.get("/api/diagnostics/file")
     def file_check(path: str, user: User = Depends(current_user)):
