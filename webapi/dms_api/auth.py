@@ -95,7 +95,11 @@ def _acting(request: Request, real: User) -> User:
         email = upn_of(target) or target
     user = User(email=email, name=email.split("@")[0].split("\\")[-1], acting_from=real.email)
     real.close()
-    if (s.auth_mode == "windows" or s.dev_ad_check) and email not in s.admins:
+    # That person's own AD rights, super user or not. Acting as somebody is for seeing the DMS as they see
+    # it: a session that skipped the check because the person acted as happens to be a DMS super user had
+    # unlimited reach on the file server, and showed folders - superseded revisions, an HR folder - that the
+    # person themselves is not given. Being a super user still decides what DMS commands they may run.
+    if s.auth_mode == "windows" or s.dev_ad_check:
         _with_ad(user, target)                                 # that user's AD / NTFS rights
     return user
 

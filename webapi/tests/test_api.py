@@ -5943,6 +5943,29 @@ def test_revision_zero_is_a_revision(tmp_path):
     assert "WI-30-01-process_Rev01_DRAFT.doc" in made, made      # 01, not 02
 
 
+def test_acting_as_someone_carries_their_own_ad_rights_even_when_they_are_a_super_user(monkeypatch):
+    """Acting as somebody is for seeing the DMS as they see it. The AD check used to be skipped whenever
+    the person acted as is a DMS super user, so the session had unlimited reach on the file server and was
+    shown folders - superseded revisions, an HR folder - that the person is not given."""
+    from dms_api import auth
+
+    asked = []
+    monkeypatch.setattr(auth, "_with_ad", lambda user, account: asked.append(account))
+
+    class Req:
+        def __init__(self, who):
+            self.headers = {"X-DMS-Dev-User": who}
+            self.app = type("A", (), {"state": type("S", (), {})()})()
+
+    s = Settings(repository_root=".", auth_mode="dev", dev_user="boss@rh.co.il", sharepoint="memory",
+                 admins=["boss@rh.co.il", "lab@rh.co.il"], dev_users=["lab@rh.co.il"], dev_ad_check=True)
+    r = Req("lab@rh.co.il")
+    r.app.state.settings = s
+    acting = auth._acting(r, User(email="boss@rh.co.il"))
+    assert acting.email == "lab@rh.co.il" and acting.acting_from == "boss@rh.co.il"
+    assert asked == ["lab@rh.co.il"], asked          # their rights were asked for, super user or not
+
+
 def test_an_old_revision_is_found_only_by_someone_who_owns_the_document(tmp_path):
     """Obsolete_ReadOnly is kept so what the instruction said in 2019 can still be read, not so that whoever
     searches for a work instruction is handed the old one beside the current one. A search shows it only to
