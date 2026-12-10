@@ -589,12 +589,25 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         return s.auth_mode == "dev" and s.sp_auth == "interactive" and email == (s.dev_user or "").lower()
 
     @app.get("/api/diagnostics/access")
-    def access_check(path: str, user: User = Depends(current_user)):
+    def access_check(path: str, account: str = "", user: User = Depends(current_user)):
         """Why may this person not save here? What Windows answered for them on that folder, bit by bit,
         beside what the DMS asked for - and what the DMS itself forbids there whatever AD says (a workflow
         folder, a blueprint folder). Open it in the browser:
         /api/diagnostics/access?path=<folder>. It answers for whoever is signed in and reads nothing else."""
         full = files.resolve(s.repository_root, path)
+        if account:
+            # What AD alone gives somebody else on this folder - no sign-in of theirs, nothing on their PC.
+            # A super user asks it about an account they are looking into (dms-lab, an approver), which is
+            # the honest way to answer "would this person find the superseded revisions here".
+            only_admin(user, "ask about another account")
+            said = {a: security.may_see(account, full, a) for a in ("read", "write")}
+            return {"path": full, "user": account, "rightsAre": f"{account}, by their AD groups alone",
+                    "how": "AD groups (AuthZ)" if said["read"] is not None else
+                           "the question cannot be answered here (not Windows, no domain, or no such account)",
+                    "read": said["read"], "write": said["write"],
+                    "findsObsoleteRevisions": bool(said["write"]),
+                    "dmsManaged": files.in_workflow_folder(s.repository_root, full),
+                    "exists": files.exists(full)}
         granted = security.granted_mask(user, full)
         bits = {"read data / list": 0x1, "write data / add file": 0x2, "append data / add folder": 0x4,
                 "read extended attributes": 0x8, "write extended attributes": 0x10, "traverse / execute": 0x20,
