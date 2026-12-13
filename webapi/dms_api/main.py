@@ -1056,8 +1056,14 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         for f in result["folders"]:
             f["customersRoot"] = os.path.normcase(os.path.normpath(f["path"])) == \
                 os.path.normcase(os.path.normpath(customers_root()))
+            from . import skeleton as _skeleton
             f["skeleton"] = len(rel_parts(f["path"])) == 2 and \
                 rel_parts(f["path"])[0].lower() == s.customers_folder.lower() and is_skeleton(f["name"])
+            # Any other skeleton - a potential customer, an opportunity, whatever shape somebody keeps.
+            # The folders beside it are cut from it, and that is offered to whoever owns this folder.
+            f["shape"] = (not f["skeleton"]) and _skeleton.looks_like_skeleton(f["name"])
+            if f["shape"]:
+                f["mayCut"] = user.can(result["path"], "modify")
             under = files.kpis_folder(s.repository_root, f["path"])
             f["kpis"] = bool(under) and same(under, f["path"])
             f["kpi"] = bool(under) and not f["kpis"]
@@ -1411,6 +1417,12 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             raise HTTPException(403, f"{ARCHIVE} and no folder is made in it")
         if not may_add(user, parent):
             raise HTTPException(403, "You do not have permission to create folders here")
+        if _any_skeleton_beside(parent) and not user.can(parent, "modify"):
+            # Cutting a new folder from a skeleton is not filing a document: it makes a place that carries
+            # the skeleton's own permissions. Whoever does it owns the folder it is made in - Modify there,
+            # as Explorer ticks it - and not merely the right to add something.
+            raise HTTPException(403, "Making a folder from the skeleton here needs Modify on this folder "
+                                     "in AD. Ask IT for it, or ask somebody who has it.")
         shape = in_skeleton(parent)
         if shape:
             what, where = "customer", s.customers_folder
@@ -1429,6 +1441,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             raise HTTPException(404, "Folder not found") from None
         # a new customer or a new project gets its blueprint folders at once (Appendix A)
         parts, sub, how = rel_parts(path), [], ""
+        cut_from = _any_skeleton_beside(parent, path)
         if len(parts) == 2 and parts[0].lower() == s.customers_folder.lower():
             sub = blueprint.leaves(blueprint.CUSTOMER)
             # A customer is cut from the skeleton when there is one: the same folders, and the same AD
@@ -1450,6 +1463,15 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
                 sub = []
         elif blueprint.product_index(parts) == len(parts) - 1:
             sub = blueprint.leaves(blueprint.PROJECT)
+        elif cut_from:
+            # Any other skeleton: a potential customer, an opportunity, whatever shape somebody keeps there.
+            # The folder is cut from it with its permissions, and a skeleton inside the shape is copied as it
+            # is - so the new customer carries its own Opportunity_Skelton, and the next folder is cut from
+            # that one in turn.
+            from . import skeleton as _skeleton
+            count, how = _skeleton.copy(cut_from, path)
+            log(user, "new-from-skeleton",
+                f"{path} from {os.path.basename(cut_from)}: {count} folders, {how}")
         for rel in sub:
             os.makedirs(os.path.join(path, *rel), exist_ok=True)
         if s.access_script and len(parts) == 2 and sub:          # the new customer's department folders: AD groups
@@ -3574,6 +3596,15 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
     def may_write(user: User, full: str) -> bool:
         return user.can(full, "write") or (s.submitted_editable
                                            and os.path.normcase(os.path.normpath(full)) in awaiting_approval(user))
+
+    def _any_skeleton_beside(parent: str, made: str = "") -> str | None:
+        """The skeleton a folder made here is cut from: any folder whose name ends in skeleton, however it
+        was spelt. The folder just made is never its own shape."""
+        from . import skeleton as _skeleton
+        found = _skeleton.beside(parent)
+        if found and made and os.path.normcase(found) == os.path.normcase(made):
+            return None
+        return found
 
     def may_add(user: User, folder: str) -> bool:
         """May this person put a document in this folder? By default AD has to give them a write right there,

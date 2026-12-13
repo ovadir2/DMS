@@ -30,6 +30,26 @@ LOOKS_LIKE = re.compile(rf"^customers?[ _-]?{SPELT}$", re.I)
 EMPLOYEE_LOOKS_LIKE = re.compile(rf"^employees?[ _-]?{SPELT}$", re.I)
 # ...and for a candidate file, which is the same shape again: a folder cut from one folder.
 CANDIDATE_LOOKS_LIKE = re.compile(rf"^candidates?[ _-]?{SPELT}$", re.I)
+# Any skeleton at all. A customer, an employee, a candidate, a potential customer, an opportunity - the
+# shape is always the same, so the DMS does not keep a list of which folders are allowed to be one: a folder
+# whose name ends in skeleton (however it was spelt) is the shape the folders beside it are cut from.
+ANY_LOOKS_LIKE = re.compile(rf"^(?:.+[ _-])?{SPELT}$", re.I)
+
+
+def looks_like_skeleton(name: str) -> bool:
+    return bool(ANY_LOOKS_LIKE.match((name or "").strip()))
+
+
+def beside(parent: str) -> str | None:
+    """The skeleton folder inside that folder, whatever it is called. A folder made here is cut from it."""
+    try:
+        with os.scandir(parent) as it:
+            for e in sorted(it, key=lambda x: x.name.lower()):
+                if e.is_dir() and looks_like_skeleton(e.name):
+                    return e.path
+    except OSError:
+        return None
+    return None
 
 
 def find(root: str, folder: str, named: str = "", looks_like: re.Pattern | None = None) -> str | None:

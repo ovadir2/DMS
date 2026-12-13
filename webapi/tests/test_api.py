@@ -59,7 +59,7 @@ class FakeSharePoint:
 @pytest.fixture
 def env(tmp_path):
     root = tmp_path / "Corporate_Data_TEST"
-    q = root / "02_Customers" / "Customer_A" / "Commercial" / "Quotations"
+    q = root / "02_Customers" / "Customer_A" / "Commercial" / "03 Opportunities"
     q.mkdir(parents=True)
     (root / "02_Customers" / "Customer_B" / "Projects" / "PRJ-77_Radar").mkdir(parents=True)
     (q / "CRU 4 FCT Quote_Rev1.xlsx").write_text("x")
@@ -196,7 +196,7 @@ class LimitedUser(User):
     """A user AD does not let into Customer_B."""
 
     def can(self, path, access="read"):
-        return "Customer_B" not in path and (access == "read" or "Quotations" in path)
+        return "Customer_B" not in path and (access == "read" or "Opportunities" in path)
 
 
 @pytest.fixture
@@ -249,7 +249,7 @@ def test_search(env, limited):
     c, sp, q = env
     r = c.get("/api/search", params={"q": "quot"}).json()
     assert any(x["kind"] == "file" and x["name"] == "CRU 4 FCT Quote_Rev1.xlsx" for x in r)
-    assert any(x["kind"] == "folder" and x["name"] == "Quotations" for x in r)
+    assert any(x["kind"] == "file" and "Quote" in x["name"] for x in r)
     assert [x["name"] for x in c.get("/api/search", params={"q": "radar", "scope": "project"}).json()] == []
     c.post("/api/documents", json={"path": str(q / "CRU 4 FCT Quote_Rev1.xlsx"), "documentType": "נוהל", "documentArea": "מסחרי"})
     docs = c.get("/api/search", params={"q": "DMS-000", "scope": "document"}).json()
@@ -334,8 +334,8 @@ def test_save_guide(env):
     kinds = {g["key"]: g for g in c.get("/api/guide").json()}
     assert kinds["quotation"]["needsProject"] is False and kinds["sow"]["needsProject"] is True
     # the page says what the folder is for, and where it is, while the person is still choosing
-    assert kinds["quotation"]["hintEn"] == "Our quotations to the customer"
-    assert kinds["quotation"]["folder"].endswith("Quotations")
+    assert kinds["quotation"]["hintEn"] == "One file per enquiry"
+    assert kinds["quotation"]["folder"].endswith("03 Opportunities")
     t = c.get("/api/guide/target", params={"key": "quotation", "customer": str(cust)}).json()
     assert t["path"] == str(q) and t["exists"] and t["canWrite"]
     assert c.get("/api/guide/target", params={"key": "sow", "customer": str(cust)}).status_code == 400
@@ -354,13 +354,13 @@ def test_levels_cascade(env, limited):
     (root / "04_Workflow_System").mkdir()
     (q / "Current_ReadOnly").mkdir()
     lv = c.get("/api/levels", params={"path": str(q)}).json()
-    assert [l["selected"] for l in lv] == ["02_Customers", "Customer_A", "Commercial", "Quotations"]
+    assert [l["selected"] for l in lv] == ["02_Customers", "Customer_A", "Commercial", "03 Opportunities"]
     assert [o["name"] for o in lv[0]["options"]] == ["02_Customers"]          # system folder hidden
     assert [o["name"] for o in lv[1]["options"]] == ["Customer_A"]            # AD: no Customer_B
     assert lv[2]["options"][0]["label"]["he"] == "מסחרי"
     assert len(lv) == 4                                                       # Current_ReadOnly is not offered
     nxt = c.get("/api/levels", params={"path": str(q.parent)}).json()
-    assert nxt[-1]["selected"] is None and [o["name"] for o in nxt[-1]["options"]] == ["Quotations"]
+    assert nxt[-1]["selected"] is None and [o["name"] for o in nxt[-1]["options"]] == ["03 Opportunities"]
 
 
 def test_my_workflows(env):
@@ -1454,8 +1454,8 @@ def test_skeleton_is_protected_content_is_not(env):
     c, _, q = env
     content = q / "Old quotes 2019" / "Archive A"
     content.mkdir(parents=True)
-    (q.parent / "NDA").mkdir()                                # an empty blueprint folder
-    assert c.post("/api/items/delete", json={"path": str(q.parent / "NDA")}).status_code == 403
+    (q.parent / "02 Legal and NDA").mkdir(exist_ok=True)      # an empty blueprint folder
+    assert c.post("/api/items/delete", json={"path": str(q.parent / "02 Legal and NDA")}).status_code == 403
     assert c.post("/api/items/rename", json={"path": str(q), "newName": "Quotes"}).status_code == 403
     assert c.post("/api/items/rename", json={"path": str(content), "newName": "Archive B"}).status_code == 200
     assert c.post("/api/items/delete", json={"path": str(q / "Old quotes 2019")}).status_code == 200
@@ -3353,7 +3353,7 @@ def test_new_customer_and_project_get_the_blueprint_folders(tmp_path):
     r = c.post("/api/folders", json={"parent": str(root / "02_Customers"), "name": "Elbit"})
     assert r.status_code == 201, r.text
     cust = root / "02_Customers" / "Elbit"
-    assert (cust / "Commercial" / "Quotations").is_dir() and (cust / "Shared").is_dir() and (cust / "Develop" / "Products").is_dir()
+    assert (cust / "Commercial" / "03 Opportunities").is_dir() and (cust / "Shared").is_dir() and (cust / "Develop" / "Products").is_dir()
     assert (cust / "Develop" / "ATEFiles" / "FCT" / "07_FAT").is_dir() and (cust / "QC" / "PPAP").is_dir()
     r = c.post("/api/folders", json={"parent": str(cust / "Develop" / "Products"), "name": "Radar"})
     prj = cust / "Develop" / "Products" / "Radar"
@@ -4632,7 +4632,7 @@ def test_back_to_the_blueprint_leaves_the_shape_and_nothing_else(tmp_path):
     what = reset.plan(str(root))
     gone = {os.path.relpath(p, root).replace("\\", "/") for p in what["folders"]}
     assert gone == {"01_General/Commercial/whatever", "01_General/Commercial/KPIs/Orders",
-                    "01_General/Commercial/Pricing/Current_ReadOnly"}
+                    "01_General/Commercial/Pricing"}
     # a file inside a folder that is going is not named twice: the folder takes it with it
     assert {os.path.basename(f) for f in what["files"]} == {"CheckedOut.json", "old.xlsx"}
     assert len(what["files"]) == len(set(what["files"]))
@@ -4847,10 +4847,14 @@ def test_the_company_s_own_departments_become_part_of_the_blueprint(tmp_path):
     assert "Lab" in found["general"] and "Contracts" in found["customer"]
     assert "Current_ReadOnly" not in found["general"]["Lab"]["folders"], "a workflow folder is not structure"
     assert set(learn.what_is_new(found)) == {"01_General\\Lab", "01_General\\Lab\\Reports",
+                                             # Pricing is no longer part of the blueprint: the commercial
+                                             # file is kept per enquiry now, so a Pricing folder somebody
+                                             # has is theirs, and the DMS offers to learn it like any other
+                                             "01_General\\Commercial\\Pricing",
                                              "02_Customers\\<customer>\\Contracts"}
     assert bp.describe(["01_General", "Lab"]) is None          # not yet
     learn.write(str(root), found)
-    assert bp.learn(str(root)) == 3
+    assert bp.learn(str(root)) == 4
 
     assert (bp.describe(["01_General", "Lab"]) or {}).get("en") == "Lab"
     assert (bp.describe(["01_General", "Lab", "Reports"]) or {}).get("en") == "Reports"
@@ -5954,6 +5958,44 @@ def test_revision_zero_is_a_revision(tmp_path):
     assert r.status_code == 200, r.text
     made = sorted(p.name for p in q.rglob("*") if p.is_file())
     assert "WI-30-01-process_Rev01_DRAFT.doc" in made, made      # 01, not 02
+
+
+def test_a_new_folder_is_cut_from_any_skeleton_beside_it(tmp_path):
+    """A folder whose name ends in skeleton is the shape the folders beside it are cut from - a customer, a
+    potential customer, an enquiry, whatever somebody keeps there. Making one needs Modify on the folder it
+    is made in, because it carries the shape's own permissions; and a shape inside the shape comes with it,
+    so the next folder is cut from that one in turn."""
+    from dms_api import skeleton
+    from dms_api.memory import MemorySharePoint
+
+    assert skeleton.looks_like_skeleton("Opportunity_Skelton")
+    assert skeleton.looks_like_skeleton("Potential_Customer_Skeleton")
+    assert not skeleton.looks_like_skeleton("Opportunities")
+
+    root = tmp_path / "Root"
+    pot = root / "01_General" / "Commercial" / "Potential_Customers"
+    shape = pot / "Potential_Customer_Skelton"
+    for sub in ("00 Account Information", "02 Legal and NDA", "03 Opportunities",
+                "Opportunity_Skelton/00 Opportunity Control", "Opportunity_Skelton/03 Internal Costing"):
+        (shape / sub).mkdir(parents=True)
+    s = Settings(repository_root=str(root), auth_mode="dev", dev_user=USER, sharepoint="memory", admins=[USER])
+    c = TestClient(create_app(s, MemorySharePoint(s)))
+
+    r = c.post("/api/folders", json={"parent": str(pot), "name": "Mabat"})
+    assert r.status_code == 201, r.text
+    made = pot / "Mabat"
+    assert (made / "00 Account Information").is_dir() and (made / "03 Opportunities").is_dir()
+    assert (made / "Opportunity_Skelton" / "03 Internal Costing").is_dir()     # the shape came with it
+
+    # and the enquiry is cut from the shape that came with the customer, beside it
+    r = c.post("/api/folders", json={"parent": str(made), "name": "PQ26000429_T5000"})
+    assert r.status_code == 201, r.text
+    assert (made / "PQ26000429_T5000" / "00 Opportunity Control").is_dir()
+
+    # the browse listing says which folder is a shape, so the page can offer it
+    listed = {f["name"]: f for f in c.get("/api/browse", params={"path": str(made)}).json()["folders"]}
+    assert listed["Opportunity_Skelton"]["shape"] is True and listed["Opportunity_Skelton"]["mayCut"] is True
+    assert listed["03 Opportunities"]["shape"] is False
 
 
 def test_the_ai_index_can_be_asked_for_the_superseded_revisions_too(tmp_path):

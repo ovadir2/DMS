@@ -4,7 +4,26 @@
 01_General\Company_Strategy
 01_General\Company_Strategy\KPIs
 01_General\Commercial
-01_General\Commercial\Pricing
+01_General\Commercial\Potential_Customers
+01_General\Commercial\Potential_Customers\Potential_Customer_Skelton
+01_General\Commercial\Potential_Customers\Potential_Customer_Skelton\00 Account Information
+01_General\Commercial\Potential_Customers\Potential_Customer_Skelton\01 Business Development
+01_General\Commercial\Potential_Customers\Potential_Customer_Skelton\02 Legal and NDA
+01_General\Commercial\Potential_Customers\Potential_Customer_Skelton\03 Opportunities
+01_General\Commercial\Potential_Customers\Potential_Customer_Skelton\Opportunity_Skelton
+01_General\Commercial\Potential_Customers\Potential_Customer_Skelton\Opportunity_Skelton\00 Opportunity Control
+01_General\Commercial\Potential_Customers\Potential_Customer_Skelton\Opportunity_Skelton\01 Customer Data Package
+01_General\Commercial\Potential_Customers\Potential_Customer_Skelton\Opportunity_Skelton\02 Technical Review
+01_General\Commercial\Potential_Customers\Potential_Customer_Skelton\Opportunity_Skelton\02 Technical Review\02.1 Engineering Questionnaire
+01_General\Commercial\Potential_Customers\Potential_Customer_Skelton\Opportunity_Skelton\02 Technical Review\02.2 Quality Questionnaire
+01_General\Commercial\Potential_Customers\Potential_Customer_Skelton\Opportunity_Skelton\02 Technical Review\02.3 Operations Questionnaire
+01_General\Commercial\Potential_Customers\Potential_Customer_Skelton\Opportunity_Skelton\03 Internal Costing
+01_General\Commercial\Potential_Customers\Potential_Customer_Skelton\Opportunity_Skelton\04 Proposals and Quotations
+01_General\Commercial\Potential_Customers\Potential_Customer_Skelton\Opportunity_Skelton\05 Negotiation and Revisions
+01_General\Commercial\Potential_Customers\Potential_Customer_Skelton\Opportunity_Skelton\06 Orders and Contracts
+01_General\Commercial\Potential_Customers\Potential_Customer_Skelton\Opportunity_Skelton\07 Project Handover
+01_General\Commercial\Potential_Customers\Potential_Customer_Skelton\Opportunity_Skelton\99 Opportunity Archive
+01_General\Commercial\Potential_Customers\Potential_Customer_Skelton\99 Account Archive
 01_General\Commercial\KPIs
 01_General\Sales_Marketing
 01_General\Sales_Marketing\KPIs
@@ -117,11 +136,24 @@
 02_Customers\Customer_Skeleton
 02_Customers\Customer_Skeleton\Customer_Profile
 02_Customers\Customer_Skeleton\Commercial
-02_Customers\Customer_Skeleton\Commercial\RFQ
-02_Customers\Customer_Skeleton\Commercial\Quotations
-02_Customers\Customer_Skeleton\Commercial\Pricing
-02_Customers\Customer_Skeleton\Commercial\Contracts
-02_Customers\Customer_Skeleton\Commercial\NDA
+02_Customers\Customer_Skeleton\Commercial\00 Account Information
+02_Customers\Customer_Skeleton\Commercial\01 Business Development
+02_Customers\Customer_Skeleton\Commercial\02 Legal and NDA
+02_Customers\Customer_Skeleton\Commercial\03 Opportunities
+02_Customers\Customer_Skeleton\Commercial\Opportunity_Skelton
+02_Customers\Customer_Skeleton\Commercial\Opportunity_Skelton\00 Opportunity Control
+02_Customers\Customer_Skeleton\Commercial\Opportunity_Skelton\01 Customer Data Package
+02_Customers\Customer_Skeleton\Commercial\Opportunity_Skelton\02 Technical Review
+02_Customers\Customer_Skeleton\Commercial\Opportunity_Skelton\02 Technical Review\02.1 Engineering Questionnaire
+02_Customers\Customer_Skeleton\Commercial\Opportunity_Skelton\02 Technical Review\02.2 Quality Questionnaire
+02_Customers\Customer_Skeleton\Commercial\Opportunity_Skelton\02 Technical Review\02.3 Operations Questionnaire
+02_Customers\Customer_Skeleton\Commercial\Opportunity_Skelton\03 Internal Costing
+02_Customers\Customer_Skeleton\Commercial\Opportunity_Skelton\04 Proposals and Quotations
+02_Customers\Customer_Skeleton\Commercial\Opportunity_Skelton\05 Negotiation and Revisions
+02_Customers\Customer_Skeleton\Commercial\Opportunity_Skelton\06 Orders and Contracts
+02_Customers\Customer_Skeleton\Commercial\Opportunity_Skelton\07 Project Handover
+02_Customers\Customer_Skeleton\Commercial\Opportunity_Skelton\99 Opportunity Archive
+02_Customers\Customer_Skeleton\Commercial\99 Account Archive
 02_Customers\Customer_Skeleton\Program
 02_Customers\Customer_Skeleton\Develop
 02_Customers\Customer_Skeleton\Develop\AI_Automation
@@ -197,11 +229,24 @@
 02_Customers\<Customer>
 02_Customers\<Customer>\Customer_Profile
 02_Customers\<Customer>\Commercial
-02_Customers\<Customer>\Commercial\RFQ
-02_Customers\<Customer>\Commercial\Quotations
-02_Customers\<Customer>\Commercial\Pricing
-02_Customers\<Customer>\Commercial\Contracts
-02_Customers\<Customer>\Commercial\NDA
+02_Customers\<Customer>\Commercial\00 Account Information
+02_Customers\<Customer>\Commercial\01 Business Development
+02_Customers\<Customer>\Commercial\02 Legal and NDA
+02_Customers\<Customer>\Commercial\03 Opportunities
+02_Customers\<Customer>\Commercial\Opportunity_Skelton
+02_Customers\<Customer>\Commercial\Opportunity_Skelton\00 Opportunity Control
+02_Customers\<Customer>\Commercial\Opportunity_Skelton\01 Customer Data Package
+02_Customers\<Customer>\Commercial\Opportunity_Skelton\02 Technical Review
+02_Customers\<Customer>\Commercial\Opportunity_Skelton\02 Technical Review\02.1 Engineering Questionnaire
+02_Customers\<Customer>\Commercial\Opportunity_Skelton\02 Technical Review\02.2 Quality Questionnaire
+02_Customers\<Customer>\Commercial\Opportunity_Skelton\02 Technical Review\02.3 Operations Questionnaire
+02_Customers\<Customer>\Commercial\Opportunity_Skelton\03 Internal Costing
+02_Customers\<Customer>\Commercial\Opportunity_Skelton\04 Proposals and Quotations
+02_Customers\<Customer>\Commercial\Opportunity_Skelton\05 Negotiation and Revisions
+02_Customers\<Customer>\Commercial\Opportunity_Skelton\06 Orders and Contracts
+02_Customers\<Customer>\Commercial\Opportunity_Skelton\07 Project Handover
+02_Customers\<Customer>\Commercial\Opportunity_Skelton\99 Opportunity Archive
+02_Customers\<Customer>\Commercial\99 Account Archive
 02_Customers\<Customer>\Program
 02_Customers\<Customer>\Develop
 02_Customers\<Customer>\Develop\AI_Automation

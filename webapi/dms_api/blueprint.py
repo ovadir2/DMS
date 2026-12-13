@@ -42,15 +42,37 @@ def _ate() -> dict:
         "JTAG": ("JTAG", "JTAG", _same("CopyToCurrent", "Logging", "T1", "T2"))})
 
 
+# A single enquiry (PQ...): the gates it goes through, from Go/No-Go to the kickoff of the project. One of
+# these is cut per enquiry from Opportunity_Skelton, which stands beside them in the customer's Commercial.
+OPPORTUNITY = N({
+    "00 Opportunity Control": ("00 Opportunity Control", "00 בקרת הזדמנות", {}, "G0 - Go/No-Go, the customer questionnaire", "G0 - Go/No-Go, שאלון לקוח"),
+    "01 Customer Data Package": ("01 Customer Data Package", "01 חבילת נתוני לקוח", {}, "G1 - data register, the source files", "G1 - Data Register, תיקיית מקור"),
+    "02 Technical Review": ("02 Technical Review", "02 סקר טכני", N({
+        "02.1 Engineering Questionnaire": ("02.1 Engineering Questionnaire", "02.1 שאלון הנדסה", {}, "Engineering", "הנדסה"),
+        "02.2 Quality Questionnaire": ("02.2 Quality Questionnaire", "02.2 שאלון איכות", {}, "Quality", "איכות"),
+        "02.3 Operations Questionnaire": ("02.3 Operations Questionnaire", "02.3 שאלון תפעול", {}, "Operations", "תפעול")}),
+        "G2 - DFM/DFT, NRE and the questionnaires", "G2 - DFM/DFT, NRE ושאלונים"),
+    "03 Internal Costing": ("03 Internal Costing", "03 תמחיר פנימי", {}, "G3 - costing and the baseline - restricted", "G3 - תמחיר, Baseline - מוגבל"),
+    "04 Proposals and Quotations": ("04 Proposals and Quotations", "04 הצעות מחיר", {}, "G4 - the signed PRR, the locked PDF", "G4 - PRR חתום, PDF נעול"),
+    "05 Negotiation and Revisions": ("05 Negotiation and Revisions", "05 משא ומתן ומהדורות", {}, "The rounds with the customer", "מהדורות"),
+    "06 Orders and Contracts": ("06 Orders and Contracts", "06 הזמנות וחוזים", {}, "G5 - the PO and the order review", "G5 - PO, סקר הזמנה"),
+    "07 Project Handover": ("07 Project Handover", "07 מסירה לפרויקט", {}, "G6 - the kickoff", "G6 - Kickoff"),
+    "99 Opportunity Archive": ("99 Opportunity Archive", "99 ארכיון הזדמנות", {}, "Lost, or No-Go", "הפסד / No-Go")})
+
+
 CUSTOMER = N({
     "Customer_Profile": ("Customer profile", "פרופיל לקוח", {}, "Contacts, requirements, general agreements", "אנשי קשר, דרישות, הסכמים כלליים"),
     "Commercial": ("Commercial", "מסחרי", N({
-        "RFQ": ("RFQ", "בקשות להצעת מחיר (RFQ)", {}, "Requests for quotation from the customer", "בקשות להצעת מחיר מהלקוח"),
-        "Quotations": ("Quotations", "הצעות מחיר", {}, "Our quotations to the customer", "הצעות המחיר שלנו ללקוח"),
-        "Pricing": ("Pricing", "תמחור", {}, "Costing and price calculations", "תמחיר וחישובי מחיר"),
-        "Contracts": ("Contracts and orders", "חוזים והזמנות", {}, "Contracts and purchase orders", "חוזים והזמנות רכש"),
-        "NDA": ("NDA", "הסכמי סודיות (NDA)", {})}),
-        "RFQ, quotations, pricing, contracts, NDA", "בקשות להצעה, הצעות מחיר, תמחור, חוזים, NDA"),
+        "00 Account Information": ("00 Account Information", "00 פרטי לקוח", {}, "Customer details and the customer questionnaire", "פרטי לקוח, שאלון לקוח"),
+        "01 Business Development": ("01 Business Development", "01 פיתוח עסקי", {}, "Meetings and correspondence", "פגישות ותכתובת"),
+        "02 Legal and NDA": ("02 Legal and NDA", "02 משפטי ו-NDA", {}, "NDA and framework agreements - restricted", "NDA והסכמי מסגרת - מוגבל"),
+        "03 Opportunities": ("03 Opportunities", "03 הזדמנויות", {"*": ("", "", OPPORTUNITY, "One file per enquiry, cut from Opportunity_Skelton", "תיק לכל פנייה, נגזר מ-Opportunity_Skelton")},
+                             "One file per enquiry", "תיק לכל פנייה"),
+        "Opportunity_Skelton": ("Opportunity_Skelton", "Opportunity_Skelton", OPPORTUNITY,
+                                "The shape every enquiry file is cut from", "השלד שכל תיק פנייה נגזר ממנו"),
+        "99 Account Archive": ("99 Account Archive", "99 ארכיון לקוח", {}, "Not held any more", "ללא מחזיקה")}),
+        "The customer file: details, legal, and one file per enquiry",
+        "תיק הלקוח: פרטים, משפטי, ותיק לכל פנייה"),
     "Program": ("Program", "תוכנית", {}, "Program management of the customer", "ניהול התוכנית של הלקוח"),
     "Develop": ("Develop", "פיתוח", N({
         "AI_Automation": ("AI and automation", "AI ואוטומציה", {}),
@@ -183,7 +205,26 @@ MANAGEMENT["HR"] = ("HR", "משאבי אנוש", N({
     "Policies": ("HR policies", "נהלי משאבי אנוש", {},
                  "Controlled HR policies employees read and acknowledge",
                  "נהלי משאבי אנוש מבוקרים שהעובדים קוראים ומאשרים")}))
-MANAGEMENT["Commercial"] = ("Commercial", "מסחרי", N({"Pricing": ("Pricing", "תמחור", {})}))
+# A customer who is not a customer yet: the same file, kept under Commercial until there is an order and
+# the customer gets a folder of their own under 02_Customers.
+POTENTIAL_CUSTOMER = N({
+    "00 Account Information": ("00 Account Information", "00 פרטי לקוח", {}, "Customer details and the customer questionnaire", "פרטי לקוח, שאלון לקוח"),
+    "01 Business Development": ("01 Business Development", "01 פיתוח עסקי", {}, "Meetings and correspondence", "פגישות ותכתובת"),
+    "02 Legal and NDA": ("02 Legal and NDA", "02 משפטי ו-NDA", {}, "NDA and framework agreements - restricted", "NDA והסכמי מסגרת - מוגבל"),
+    "03 Opportunities": ("03 Opportunities", "03 הזדמנויות", {"*": ("", "", OPPORTUNITY, "One file per enquiry", "תיק לכל פנייה")},
+                         "One file per enquiry", "תיק לכל פנייה"),
+    "Opportunity_Skelton": ("Opportunity_Skelton", "Opportunity_Skelton", OPPORTUNITY,
+                            "The shape every enquiry file is cut from", "השלד שכל תיק פנייה נגזר ממנו"),
+    "99 Account Archive": ("99 Account Archive", "99 ארכיון לקוח", {}, "Not held any more", "ללא מחזיקה")})
+MANAGEMENT["Commercial"] = ("Commercial", "מסחרי", N({
+    "Potential_Customers": ("Potential_Customers", "לקוחות פוטנציאליים", N({
+        "Potential_Customer_Skelton": ("Potential_Customer_Skelton", "Potential_Customer_Skelton",
+                                       POTENTIAL_CUSTOMER,
+                                       "The shape every potential customer is cut from",
+                                       "השלד שכל לקוח פוטנציאלי נגזר ממנו"),
+        "*": ("", "", POTENTIAL_CUSTOMER, "One file per potential customer", "תיק לכל לקוח פוטנציאלי")}),
+        "One file per potential customer, cut from the shape beside them",
+        "תיק לכל לקוח פוטנציאלי, נגזר מהשלד שלצידם)")}))
 MANAGEMENT["Supply_chain"] = ("Supply chain", "שרשרת אספקה", N({"Planners": ("Planners", "תכנון", {})}))
 # Quality and Standards is a department of the skeleton; what people arrange inside it is theirs. Those
 # folders used to be part of the blueprint, which made them grey - not to be renamed or deleted by anyone -
@@ -364,8 +405,14 @@ def describe(parts: list[str]) -> dict | None:
             hint = (node[3], node[4])
             return {"en": en, "he": he, "hintEn": hint[0], "hintHe": hint[1], "kind": "customer"}
     hint = (node[3], node[4]) if len(node) > 3 else ("", "")
+    # A folder the blueprint matched with "*" is an instance, not structure: one product, one enquiry file,
+    # one employee. It carries its own name and it is the people's to rename, move or remove - as a product
+    # folder always was. Only the folders the blueprint names are held.
+    above = _node(parts[:-1]) if len(parts) > 1 else None
+    children = (above[2] if above else ROOT) or {}
+    an_instance = name not in children and "*" in children
     kind = "customer" if len(parts) == 2 and parts[0] == "02_Customers" else \
-           "project" if product_index(parts) == len(parts) - 1 else "area"
+           "project" if an_instance or product_index(parts) == len(parts) - 1 else "area"
     return {"en": en, "he": he, "hintEn": hint[0], "hintHe": hint[1], "kind": kind}
 
 
@@ -388,11 +435,11 @@ def order(parts: list[str]) -> list[str]:
 
 # "What are you saving?" -> where it belongs. {c} = the customer folder, {p} = the project folder.
 SAVE_GUIDE = [
-    ("rfq", "RFQ from the customer", "בקשה להצעת מחיר מהלקוח", "{c}/Commercial/RFQ"),
-    ("quotation", "Quotation", "הצעת מחיר", "{c}/Commercial/Quotations"),
-    ("contract", "Contract or purchase order", "חוזה או הזמנת רכש", "{c}/Commercial/Contracts"),
-    ("nda", "NDA", "הסכם סודיות", "{c}/Commercial/NDA"),
-    ("pricing", "Pricing / costing", "תמחור", "{c}/Commercial/Pricing"),
+    ("rfq", "RFQ from the customer", "בקשה להצעת מחיר מהלקוח", "{c}/Commercial/03 Opportunities"),
+    ("quotation", "Quotation", "הצעת מחיר", "{c}/Commercial/03 Opportunities"),
+    ("contract", "Contract or purchase order", "חוזה או הזמנת רכש", "{c}/Commercial/03 Opportunities"),
+    ("nda", "NDA", "הסכם סודיות", "{c}/Commercial/02 Legal and NDA"),
+    ("pricing", "Pricing / costing", "תמחור", "{c}/Commercial/03 Opportunities"),
     ("sow", "Statement of work (SOW)", "תכולת עבודה (SOW)", "{p}/02_SOW"),
     ("srs", "Requirements (SRS)", "דרישות מערכת (SRS)", "{p}/03_SRS"),
     ("pdr", "Preliminary design review (PDR)", "סקר תכן מקדים (PDR)", "{p}/04_PDR"),
