@@ -1053,6 +1053,11 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         result["kpis"] = bool(kpis) and same(kpis, result["path"])
         result["kpi"] = bool(kpis) and not result["kpis"]
         result["kpiBuilder"] = bool(s.kpi_builder_url)
+        from . import skeleton as _shape
+        # Standing in a shape: what is offered here makes a folder beside it, never inside it.
+        result["shape"] = _shape.looks_like_skeleton(os.path.basename(result["path"].rstrip("\\/")))
+        if result["shape"]:
+            result["mayCut"] = user.can(os.path.dirname(result["path"].rstrip("\\/")), "modify")
         for f in result["folders"]:
             f["customersRoot"] = os.path.normcase(os.path.normpath(f["path"])) == \
                 os.path.normcase(os.path.normpath(customers_root()))

@@ -5996,6 +5996,15 @@ def test_a_new_folder_is_cut_from_any_skeleton_beside_it(tmp_path):
     listed = {f["name"]: f for f in c.get("/api/browse", params={"path": str(made)}).json()["folders"]}
     assert listed["Opportunity_Skelton"]["shape"] is True and listed["Opportunity_Skelton"]["mayCut"] is True
     assert listed["03 Opportunities"]["shape"] is False
+    here = c.get("/api/browse", params={"path": str(made / "Opportunity_Skelton")}).json()
+    assert here["shape"] is True and here["mayCut"] is True          # standing in it: the same offer
+
+    # the folder name the blueprint knows is the folder, whatever stands between its words: somebody who
+    # typed 01-Business Development did not invent a folder of their own
+    from dms_api import blueprint as bp
+    for name in ("01 Business Development", "01-Business Development", "01_Business_Development"):
+        said = bp.describe(["02_Customers", "Elbit", "Commercial", name])
+        assert said and said["kind"] == "area" and said["en"] == "01 Business Development", name
 
 
 def test_the_ai_index_can_be_asked_for_the_superseded_revisions_too(tmp_path):

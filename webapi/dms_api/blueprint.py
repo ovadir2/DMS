@@ -3,6 +3,8 @@ scripts/New-DmsFileServerTree.ps1 creates), with English and Hebrew names and sh
 page can guide users to the right folder. "*" stands for any customer or project folder."""
 from __future__ import annotations
 
+import re
+
 import os
 
 # name: (English, Hebrew, children) or (English, Hebrew, children, hint EN, hint HE)
@@ -369,12 +371,21 @@ def learn(root: str) -> int:
 ALIAS = {"enginnering": "Engineering"}
 
 
+def _plain(name: str) -> str:
+    """A folder name as the blueprint compares it: case, and what stands between the words, do not decide
+    whether a folder is part of the structure. "01 Business Development", "01-Business Development" and
+    "01_Business_Development" are the same folder - somebody typed it, and the DMS is not going to call a
+    department its own invention over a hyphen."""
+    return re.sub(r"[ _\-]+", " ", (name or "").strip()).casefold()
+
+
 def _node(parts: list[str]):
     """The blueprint node for a folder path (parts relative to the root), or None."""
     node: tuple | None = ("", "", ROOT)
     for p in parts:
         children = node[2] if node else {}
         node = (children.get(p) or next((v for k, v in children.items() if k.lower() == p.lower()), None)
+                or next((v for k, v in children.items() if _plain(k) == _plain(p)), None)
                 or children.get(ALIAS.get(p.lower(), "\0")) or children.get("*"))
         if node is None:
             return None
@@ -410,7 +421,7 @@ def describe(parts: list[str]) -> dict | None:
     # folder always was. Only the folders the blueprint names are held.
     above = _node(parts[:-1]) if len(parts) > 1 else None
     children = (above[2] if above else ROOT) or {}
-    an_instance = name not in children and "*" in children
+    an_instance = "*" in children and not any(_plain(k) == _plain(name) for k in children)
     kind = "customer" if len(parts) == 2 and parts[0] == "02_Customers" else \
            "project" if an_instance or product_index(parts) == len(parts) - 1 else "area"
     return {"en": en, "he": he, "hintEn": hint[0], "hintHe": hint[1], "kind": kind}
