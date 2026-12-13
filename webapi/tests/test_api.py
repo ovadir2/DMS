@@ -6010,6 +6010,13 @@ def test_a_new_folder_is_cut_from_any_skeleton_beside_it(tmp_path):
                files={"file": ("quote.xlsx", b"x")})
     assert r.status_code == 403, r.text                       # and not one folder deeper either
 
+    # and no folder is added inside a shape either: the shape is changed on the file server
+    r = c.post("/api/folders", json={"parent": str(made / "Opportunity_Skelton"), "name": "08 Something"})
+    assert r.status_code == 403 and "shape" in r.text, r.text
+    r = c.post("/api/folders", json={"parent": str(made / "Opportunity_Skelton" / "03 Internal Costing"),
+                                     "name": "Drafts"})
+    assert r.status_code == 403, r.text
+
     # cutting from a shape makes it the structure of this place: what is inside the new folder is grey,
     # for this one and for every later one, and the learned file says it once rather than per folder
     inside = {f["name"]: f for f in c.get("/api/browse", params={"path": str(made)}).json()["folders"]}

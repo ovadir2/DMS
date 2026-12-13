@@ -1436,8 +1436,11 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
                 what, where = "employee file", s.employees_folder
             elif is_candidate_skeleton(shape):
                 what, where = "candidate folder", s.candidates_folder
+            elif not is_skeleton(shape):
+                what = re.sub(r"[ _-]?skel(?:e|a)?(?:t|th)on$", "", shape, flags=re.I).replace("_", " ").strip().lower() or "folder"
+                where = "beside the shape"
             raise HTTPException(403, f"{shape} is the shape every new {what} is cut from, and it is not "
-                                     f"changed from here: a new {what} goes under {where}, "
+                                     f"changed from here: a new {what} goes {where if where.startswith('beside') else 'under ' + where}, "
                                      f"and the shape itself is changed on the file server.")
         try:
             path = files.make_folder(s.repository_root, parent, req.name)
