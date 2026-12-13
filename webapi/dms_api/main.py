@@ -1477,6 +1477,16 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             count, how = _skeleton.copy(cut_from, path)
             log(user, "new-from-skeleton",
                 f"{path} from {os.path.basename(cut_from)}: {count} folders, {how}")
+            # The shape is the structure of this place: once a folder is cut from it, what is inside is
+            # blueprint - grey, not renamed or deleted from a row - for this one and for every later one.
+            # Written as "any folder here looks like this", so the file does not grow a copy per folder.
+            try:
+                from . import learn as _learn
+                if _learn.learn_shape(s.repository_root, parent, cut_from):
+                    blueprint.learn(s.repository_root)        # in force now, without a restart
+                    log(user, "blueprint", f"the shape of {os.path.basename(cut_from)} is structure here")
+            except Exception as e:  # noqa: BLE001 - the folder is made; the blueprint catches up on the pass
+                logger.warning("the shape of %s was not learned: %s", cut_from, e)
         for rel in sub:
             os.makedirs(os.path.join(path, *rel), exist_ok=True)
         if s.access_script and len(parts) == 2 and sub:          # the new customer's department folders: AD groups

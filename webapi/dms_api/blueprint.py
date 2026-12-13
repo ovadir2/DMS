@@ -350,8 +350,10 @@ def learn(root: str) -> int:
         for name, kids in sorted(names.items()):
             node = tree.get(name) or next((v for k, v in tree.items() if k.lower() == name.lower()), None)
             if node is None:
-                label = kids.get("en") or name.replace("_", " ")
-                tree[name] = (label, kids.get("he") or hebrew_of(name) or label, N({}),
+                # "*" is "any folder in this place": it keeps its own name on the page, as a customer and a
+                # product do, so it is learned with no label of its own.
+                label = "" if name == "*" else (kids.get("en") or name.replace("_", " "))
+                tree[name] = (label, "" if name == "*" else (kids.get("he") or hebrew_of(name) or label), N({}),
                               kids.get("hintEn", ""), kids.get("hintHe", ""))
                 node = tree[name]
                 n += 1

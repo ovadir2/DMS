@@ -5999,6 +5999,15 @@ def test_a_new_folder_is_cut_from_any_skeleton_beside_it(tmp_path):
     here = c.get("/api/browse", params={"path": str(made / "Opportunity_Skelton")}).json()
     assert here["shape"] is True and here["mayCut"] is True          # standing in it: the same offer
 
+    # cutting from a shape makes it the structure of this place: what is inside the new folder is grey,
+    # for this one and for every later one, and the learned file says it once rather than per folder
+    inside = {f["name"]: f for f in c.get("/api/browse", params={"path": str(made)}).json()["folders"]}
+    assert (inside["00 Account Information"]["label"] or {}).get("kind") == "area", inside
+    import json as _json
+    learned = _json.loads((root / "04_Workflow_System" / "Blueprint.json").read_text(encoding="utf-8"))
+    shape = learned["general"]["Commercial"]["folders"]["Potential_Customers"]["folders"]["*"]
+    assert "00 Account Information" in shape["folders"] and "Opportunity_Skelton" in shape["folders"]
+
     # the folder name the blueprint knows is the folder, whatever stands between its words: somebody who
     # typed 01-Business Development did not invent a folder of their own
     from dms_api import blueprint as bp

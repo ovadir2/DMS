@@ -82,6 +82,51 @@ def what_is_new(found: dict) -> list[str]:
     return out
 
 
+def learn_shape(root: str, parent: str, shape: str, depth: int = 6) -> int:
+    """A folder was cut from a shape here: from now on the folders of that shape are structure.
+
+    What is learned is "any folder in this place looks like this" - the shape's own tree, written under the
+    parent as "*" - so every enquiry file and every potential customer is grey inside without Blueprint.json
+    growing a copy per folder. Returns 1 when something was written, 0 when this place is not one the
+    learned file can describe (it keeps two trees: the departments under General, and the shape of a
+    customer, which is what every customer shares).
+    """
+    rel = os.path.relpath(parent, root).replace("/", "\\").split("\\")
+    if rel and rel[0].lower() == "01_general":
+        section, path = "general", rel[1:]
+    elif len(rel) >= 2 and rel[0].lower() == "02_customers":
+        section, path = "customer", rel[2:]          # the shape of a customer, shared by all of them
+    else:
+        return 0
+    try:
+        with open(os.path.join(root, blueprint.LEARNED), encoding="utf-8") as f:
+            found = json.load(f)
+    except (OSError, ValueError):
+        found = {}
+    found.setdefault("general", {})
+    found.setdefault("customer", {})
+    here = found[section]
+    walked = ["01_General"] if section == "general" else ["02_Customers", "*"]
+    for name in path:
+        # A folder that is one of many in its place - an enquiry file, a potential customer - is written as
+        # "*", not under its own name: the shape belongs to the place, not to that one folder. Writing the
+        # name itself would also hide the place's own shape behind it, which is how the folders inside the
+        # first customer came out grey and the ones inside the next did not.
+        said = blueprint.describe(walked + [name]) or {}
+        key = "*" if said.get("kind") in ("project", "customer") else name
+        node = here.get(key) or next((v for k, v in here.items() if k.lower() == key.lower()), None)
+        if node is None:
+            node = {"en": "" if key == "*" else name.replace("_", " "),
+                    "he": "" if key == "*" else (blueprint.hebrew_of(name) or ""), "folders": {}}
+            here[key] = node
+        node.setdefault("folders", {})
+        here = node["folders"]
+        walked = walked + [name]
+    here["*"] = {"en": "", "he": "", "folders": _tree(shape, depth)}
+    write(root, found)
+    return 1
+
+
 def write(root: str, found: dict) -> str:
     path = os.path.join(root, blueprint.LEARNED)
     os.makedirs(os.path.dirname(path), exist_ok=True)
