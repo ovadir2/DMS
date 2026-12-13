@@ -5999,6 +5999,17 @@ def test_a_new_folder_is_cut_from_any_skeleton_beside_it(tmp_path):
     here = c.get("/api/browse", params={"path": str(made / "Opportunity_Skelton")}).json()
     assert here["shape"] is True and here["mayCut"] is True          # standing in it: the same offer
 
+    # nothing is dropped or uploaded into a shape, wherever it is: a document left there would be copied
+    # into every folder cut from it afterwards
+    shape_here = c.get("/api/browse", params={"path": str(made / "Opportunity_Skelton")}).json()
+    assert shape_here["canDrop"] is False and shape_here["skeletonNote"] is True
+    r = c.post("/api/files/upload", data={"folder": str(made / "Opportunity_Skelton")},
+               files={"file": ("quote.xlsx", b"x")})
+    assert r.status_code == 403 and "shape" in r.text, r.text
+    r = c.post("/api/files/upload", data={"folder": str(made / "Opportunity_Skelton" / "03 Internal Costing")},
+               files={"file": ("quote.xlsx", b"x")})
+    assert r.status_code == 403, r.text                       # and not one folder deeper either
+
     # cutting from a shape makes it the structure of this place: what is inside the new folder is grey,
     # for this one and for every later one, and the learned file says it once rather than per folder
     inside = {f["name"]: f for f in c.get("/api/browse", params={"path": str(made)}).json()["folders"]}

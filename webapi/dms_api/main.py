@@ -1047,7 +1047,8 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         result["customersRoot"] = os.path.normcase(os.path.normpath(result["path"])) == \
             os.path.normcase(os.path.normpath(customers_root()))
         # A drop asks AD for Modify on this folder, whatever else the DMS is willing to do for the person.
-        result["canDrop"] = bool(result.get("canWrite")) and may_write(user, result["path"])
+        result["canDrop"] = bool(result.get("canWrite")) and may_write(user, result["path"]) \
+            and not in_skeleton(result["path"])          # a shape keeps folders, never documents
         kpis = files.kpis_folder(s.repository_root, result["path"])
         same = lambda a, b: os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
         result["kpis"] = bool(kpis) and same(kpis, result["path"])
@@ -4421,13 +4422,21 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             if (len(parts) >= len(here) + 1 and [p.lower() for p in parts[:len(here)]] == here
                     and looks_like(parts[len(here)])):
                 return parts[len(here)]
-        return ""
+        # And any other shape, wherever somebody keeps one: a folder whose name ends in skeleton, and
+        # everything under it. A document left in a shape is copied into every folder cut from it after.
+        from . import skeleton as _shape
+        return next((p for p in parts if _shape.looks_like_skeleton(p)), "")
 
     def no_files_in_skeleton(path: str) -> None:
         name = in_skeleton(path)
         if name:
+            from . import skeleton as _shape
             what = ("employee file" if is_employee_skeleton(name)
-                    else "candidate folder" if is_candidate_skeleton(name) else "customer")
+                    else "candidate folder" if is_candidate_skeleton(name)
+                    else (_shape.ANY_LOOKS_LIKE.match(name) and not is_skeleton(name)
+                          and (re.sub(r"[ _-]?skel(?:e|a)?(?:t|th)on$", "", name, flags=re.I)
+                               .replace("_", " ").strip().lower() or "folder"))
+                    or "customer")
             raise HTTPException(403, f"{name} is the shape every new {what} is cut from, not a {what}: "
                                      f"its folders are kept, its documents are not. File this in a {what}.")
 
