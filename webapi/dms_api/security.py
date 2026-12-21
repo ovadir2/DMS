@@ -52,12 +52,14 @@ MAXIMUM_ALLOWED = 0x02000000
 # may not save here while Explorer let them. Adding a file needs exactly these two bits.
 NEEDED = {READ: 0x0001 | 0x0080,                 # FILE_READ_DATA (list a folder) | FILE_READ_ATTRIBUTES
           WRITE: 0x0002 | 0x0004,                # FILE_WRITE_DATA (add a file) | FILE_APPEND_DATA (add a folder)
-          # Modify, as Explorer's own tick means it: Write and the right to remove what is there. Write
-          # alone - which a folder often hands out by inheritance - is not Modify, and the difference is
-          # what tells the people who own the documents in a folder from the people who may only add to it.
-          MODIFY: 0x0002 | 0x0004 | 0x10000 | 0x0040}   # ... | DELETE | FILE_DELETE_CHILD
+          # Modify, as Explorer's own tick means it: Write and the right to delete. Write alone - which a
+          # folder often hands out by inheritance - is not Modify, and that difference tells the people who
+          # own the documents in a folder from the people who may only add to it. FILE_DELETE_CHILD is NOT
+          # part of Modify (it belongs to Full control), and asking for it refused people who really have
+          # Modify - which is how a shape nobody owned came out as nobody's to cut from.
+          MODIFY: 0x0002 | 0x0004 | 0x10000}            # ... | DELETE
 STRICT = {READ: FILE_GENERIC_READ, WRITE: FILE_GENERIC_WRITE,
-          MODIFY: FILE_GENERIC_WRITE | 0x10000 | 0x0040}
+          MODIFY: FILE_GENERIC_WRITE | 0x10000}
 
 
 def _needed(access: str) -> int:

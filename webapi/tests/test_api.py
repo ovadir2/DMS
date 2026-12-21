@@ -5960,6 +5960,27 @@ def test_revision_zero_is_a_revision(tmp_path):
     assert "WI-30-01-process_Rev01_DRAFT.doc" in made, made      # 01, not 02
 
 
+def test_modify_is_what_windows_calls_modify():
+    """The DMS asks Windows for Modify, and it has to mean what the Security tab means by it: read, write
+    and the right to delete. FILE_DELETE_CHILD is part of Full control, not Modify - asking for it refused
+    people who really do have Modify, and a shape nobody could cut from was the result."""
+    from dms_api import security
+
+    FULL = 0x1F01FF                                   # Full control
+    MODIFY = 0x1301BF                                 # Modify, as Windows grants it
+    READ_EXECUTE = 0x1200A9                           # Read and execute, List, Read
+    WRITE = 0x120116                                  # Write, which a folder hands out by inheritance
+
+    def may(granted: int, access: str) -> bool:
+        need = security.NEEDED[access]
+        return (granted & need) == need
+
+    assert may(FULL, "modify") and may(MODIFY, "modify")
+    assert not may(READ_EXECUTE, "modify") and not may(WRITE, "modify")
+    assert may(MODIFY | READ_EXECUTE, "read") and not may(READ_EXECUTE, "write")
+    assert security.NEEDED["modify"] & 0x0040 == 0, "FILE_DELETE_CHILD is Full control, not Modify"
+
+
 def test_a_new_folder_is_cut_from_any_skeleton_beside_it(tmp_path):
     """A folder whose name ends in skeleton is the shape the folders beside it are cut from - a customer, a
     potential customer, an enquiry, whatever somebody keeps there. Making one needs Modify on the folder it
