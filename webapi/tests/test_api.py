@@ -6048,11 +6048,23 @@ def test_a_new_folder_is_cut_from_any_skeleton_beside_it(tmp_path):
     assert "00 Account Information" in shape["folders"] and "Opportunity_Skelton" in shape["folders"]
 
     # the folder name the blueprint knows is the folder, whatever stands between its words: somebody who
-    # typed 01-Business Development did not invent a folder of their own
+    # typed 01-Business Development did not invent a folder of their own. Inside a numbered set the number
+    # is the name, so a shortened title and a typo land on the right folder too.
     from dms_api import blueprint as bp
     for name in ("01 Business Development", "01-Business Development", "01_Business_Development"):
         said = bp.describe(["02_Customers", "Elbit", "Commercial", name])
         assert said and said["kind"] == "area" and said["en"] == "01 Business Development", name
+    for name, en in (("00-Control", "00 Opportunity Control"),
+                     ("01-Customer Data", "01 Customer Data Package"),
+                     ("02-Tech Review", "02 Technical Review")):
+        said = bp.describe(["02_Customers", "Elbit", "Commercial", "Opportunity_Skelton", name])
+        assert said and said["kind"] == "area" and said["en"] == en, (name, said)
+    # the typo lands on the folder its number names, one level up where 02 is the legal one
+    said = bp.describe(["02_Customers", "Elbit", "Commercial", "02-Lagal and NDA"])
+    assert said and said["en"] == "02 Legal and NDA", said
+    # and a folder of their own is still theirs, number or no number
+    assert bp.describe(["02_Customers", "Elbit", "Commercial", "Opportunity_Skelton", "Notes"]) is None
+    assert bp.describe(["01_General", "Commercial", "Potential_Customers", "Mabat"])["kind"] == "project"
 
 
 def test_the_ai_index_can_be_asked_for_the_superseded_revisions_too(tmp_path):

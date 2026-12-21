@@ -381,6 +381,22 @@ def _plain(name: str) -> str:
     return re.sub(r"[ _\-]+", " ", (name or "").strip()).casefold()
 
 
+def _numbered(children: dict, name: str):
+    """A folder named 00-Control where the blueprint says 00 Opportunity Control.
+
+    Inside a numbered set of folders the number is the name: whoever typed 00-Control, 01-Customer Data or
+    02-Lagal and NDA meant that folder, and the DMS is not going to call it a folder of their own over a
+    shortened title or a typo. Only when exactly one folder in that place carries the number, so a number
+    never decides between two of them.
+    """
+    head = re.match(r"\s*(\d{2})\b", name or "")
+    if not head:
+        return None
+    same = [v for k, v in children.items()
+            if k != "*" and re.match(rf"\s*{head.group(1)}\b", k)]
+    return same[0] if len(same) == 1 else None
+
+
 def _node(parts: list[str]):
     """The blueprint node for a folder path (parts relative to the root), or None."""
     node: tuple | None = ("", "", ROOT)
@@ -388,7 +404,8 @@ def _node(parts: list[str]):
         children = node[2] if node else {}
         node = (children.get(p) or next((v for k, v in children.items() if k.lower() == p.lower()), None)
                 or next((v for k, v in children.items() if _plain(k) == _plain(p)), None)
-                or children.get(ALIAS.get(p.lower(), "\0")) or children.get("*"))
+                or children.get(ALIAS.get(p.lower(), "\0")) or _numbered(children, p)
+                or children.get("*"))
         if node is None:
             return None
     return node
@@ -423,7 +440,8 @@ def describe(parts: list[str]) -> dict | None:
     # folder always was. Only the folders the blueprint names are held.
     above = _node(parts[:-1]) if len(parts) > 1 else None
     children = (above[2] if above else ROOT) or {}
-    an_instance = "*" in children and not any(_plain(k) == _plain(name) for k in children)
+    an_instance = ("*" in children and not any(_plain(k) == _plain(name) for k in children)
+                   and _numbered(children, name) is None)
     kind = "customer" if len(parts) == 2 and parts[0] == "02_Customers" else \
            "project" if an_instance or product_index(parts) == len(parts) - 1 else "area"
     return {"en": en, "he": he, "hintEn": hint[0], "hintHe": hint[1], "kind": kind}
