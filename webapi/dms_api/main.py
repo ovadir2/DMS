@@ -1855,6 +1855,21 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         st = approval_state(d, events_by_doc().get(d.get("documentId") or "", []), {})
         notify("waiting", d, st["pending"])
 
+    @app.get("/api/audit")
+    def audit_rows(documentId: str = Query("", description="Only this document's rows (STRUCTURE for the "
+                                                           "structure changes); empty for everything"),
+                   limit: int = Query(50, ge=1, le=500), user: User = Depends(current_user)):
+        """The Control Audit, newest first: who did what and when.
+
+        A super user asks for the whole log; anybody else is answered their own rows, because the audit is
+        not a window on what other people are doing. The rows live in SharePoint and are only read here."""
+        rows = sp().audit_events()
+        if documentId:
+            rows = [r for r in rows if (r.get("documentId") or "") == documentId]
+        if not is_admin(user):
+            rows = [r for r in rows if (r.get("actor") or "").lower() == user.email.lower()]
+        return rows[:limit]
+
     @app.get("/api/approvals")
     def approvals(everyone: bool = Query(False, description="Super users: every pending approval"), user: User = Depends(current_user)):
         """Documents waiting for this user's approval (DMS_APPROVALS=page)."""
