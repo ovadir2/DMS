@@ -1041,6 +1041,9 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         if in_skeleton(result["path"]):
             # Folders may be added here - that is how the shape is changed - but no documents.
             result.update(noWorkflow=True, skeletonNote=True)
+            # ...unless the DMS is still being set up and a super user is holding the structure together.
+            if may_shape(user):
+                result["shapeEditable"] = True
         # Which of these is a KPIs folder of the skeleton, and which is one KPI inside one: the page offers
         # Add New KPI on the first and Edit KPI on the second, and nothing of the sort anywhere else.
         # Standing in the customers folder, a new folder is a new customer: the page says so.
@@ -1048,7 +1051,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             os.path.normcase(os.path.normpath(customers_root()))
         # A drop asks AD for Modify on this folder, whatever else the DMS is willing to do for the person.
         result["canDrop"] = bool(result.get("canWrite")) and may_write(user, result["path"]) \
-            and not in_skeleton(result["path"])          # a shape keeps folders, never documents
+            and (not in_skeleton(result["path"]) or bool(result.get("shapeEditable")))
         kpis = files.kpis_folder(s.repository_root, result["path"])
         same = lambda a, b: os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
         result["kpis"] = bool(kpis) and same(kpis, result["path"])
@@ -1218,7 +1221,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             raise HTTPException(403, "The customer's Shared folder is kept by the DMS (read only)")
         if in_hr_archive(target_dir):
             raise HTTPException(403, f"{ARCHIVE} and nothing is filed in it")
-        no_files_in_skeleton(target_dir)
+        no_files_in_skeleton(target_dir, user)
         from . import noworkflow
         # A dashboard page is a tool, not a document: it is saved where it was dropped, left writable so it
         # can be replaced by a newer one, and never released into Current_ReadOnly.
@@ -1430,6 +1433,9 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             raise HTTPException(403, "Making a folder from the skeleton here needs Modify on this folder "
                                      "in AD. Ask IT for it, or ask somebody who has it.")
         shape = in_skeleton(parent)
+        if shape and keeps_the_shape(user, f"Folder {req.name!r} added inside the shape {shape}: "
+                                           f"{chr(92).join(rel_parts(parent))}"):
+            shape = ""
         if shape:
             what, where = "customer", s.customers_folder
             if is_employee_skeleton(shape):
@@ -1507,18 +1513,27 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         if not (user.can(full, "write") and user.can(os.path.dirname(full), "write")):
             raise HTTPException(403, "You do not have permission to rename this item")
         if os.path.exists(full):
-            files.check_editable(s.repository_root, full, s.protected_depth)   # workflow folders first: clearest reason
+            # A super user holding the structure together may rename a folder of the structure; the roots
+            # themselves (01_General, 02_Customers...) are nobody's to rename.
+            files.check_editable(s.repository_root, full,
+                                 1 if may_shape(user) else s.protected_depth)
+        # one row per change: a blueprint folder is noted by the check below, which says what it is
+        if len(rel_parts(full)) <= s.protected_depth and may_shape(user) \
+                and (blueprint.describe(rel_parts(full)) or {}).get("kind") in (None, "project"):
+            keeps_the_shape(user, f"Structure folder renamed to {req.newName!r}: " + chr(92).join(rel_parts(full)))
         if holds_share_log(full) or in_shared_folder(full):
             raise HTTPException(403, "The customer's Shared folder is kept by the DMS (read only) and cannot be renamed")
         if in_hr_archive(full):
             raise HTTPException(403, f"{ARCHIVE} and cannot be renamed")
-        if (blueprint.describe(rel_parts(full)) or {}).get("kind") not in (None, "project"):   # a project folder is the user's
+        if (blueprint.describe(rel_parts(full)) or {}).get("kind") not in (None, "project") \
+                and not keeps_the_shape(user, f"Blueprint folder renamed to {req.newName!r}: " + chr(92).join(rel_parts(full))):
             raise HTTPException(403, "This folder is part of the company skeleton (blueprint) and cannot be renamed. Its content can.")
         d = registered_inside(full)
         if d:
             raise HTTPException(409, f"It holds a controlled document ({d.get('documentId')}) and cannot be renamed")
         try:
-            path = files.rename_item(s.repository_root, full, req.newName, s.protected_depth)
+            path = files.rename_item(s.repository_root, full, req.newName,
+                                     1 if may_shape(user) else s.protected_depth)
             from . import noworkflow
             noworkflow.moved(s.repository_root, full, path)
         except FileExistsError:
@@ -1579,13 +1594,19 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         if not (user.can(full, "write") and user.can(os.path.dirname(full), "write")) and not boss:
             raise HTTPException(403, "You do not have permission to delete this item")
         if os.path.exists(full) and not boss:
-            files.check_editable(s.repository_root, full, s.protected_depth)
+            files.check_editable(s.repository_root, full,
+                                 1 if may_shape(user) else s.protected_depth)
+        # one row per change: a blueprint folder is noted by the check below, which says what it is
+        if len(rel_parts(full)) <= s.protected_depth and may_shape(user) \
+                and (blueprint.describe(rel_parts(full)) or {}).get("kind") in (None, "project"):
+            keeps_the_shape(user, "Structure folder deleted: " + chr(92).join(rel_parts(full)))
         if holds_share_log(full) or in_shared_folder(full):
             raise HTTPException(403, "The customer's Shared folder is kept by the DMS (read only) and cannot be deleted")
         if in_hr_archive(full):
             raise HTTPException(403, f"{ARCHIVE} and is not deleted from here "
                                      f"(a candidate folder goes by the retention period, an employee file never)")
-        if (blueprint.describe(rel_parts(full)) or {}).get("kind") not in (None, "project"):   # a project folder is the user's
+        if (blueprint.describe(rel_parts(full)) or {}).get("kind") not in (None, "project") \
+                and not keeps_the_shape(user, "Blueprint folder deleted: " + chr(92).join(rel_parts(full))):
             raise HTTPException(403, "This folder is part of the company skeleton (blueprint) and cannot be deleted. Its content can.")
         d = registered_inside(full)
         if d and not boss:
@@ -1594,7 +1615,9 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             if files.is_file(full):
                 from .file_service import _drop_markdown
                 _drop_markdown(full)          # the AI must not answer from a document that is gone
-            moved = files.delete_item(s.repository_root, full, s.protected_depth, user.email, force=boss)
+            moved = files.delete_item(s.repository_root, full,
+                                      1 if may_shape(user) else s.protected_depth, user.email,
+                                      force=boss or may_shape(user))
             from . import noworkflow
             noworkflow.moved(s.repository_root, full, None)
         except FileNotFoundError:
@@ -3625,6 +3648,27 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             return None
         return found
 
+    def may_shape(user: User) -> bool:
+        """May this person change the structure itself - rename, delete or add a blueprint folder, file a
+        document inside a shape? Only the accounts named in DMS_STRUCTURE_ADMINS, which is nobody unless
+        somebody is named: while the DMS is being set up, one person holds the structure together."""
+        return bool(s.structure_admins) and user.email.lower() in s.structure_admins
+
+    def keeps_the_shape(user: User, what: str) -> bool:
+        """May this person change the structure itself - a blueprint folder, a shape, the folders the DMS
+        draws? Nobody can, normally: they are the company's shape, not one person's folder. While the DMS is
+        being set up, DMS_ADMIN_EDITS_STRUCTURE lets a DMS super user do it, and every such change is
+        written to Control Audit under the structure's own name. AD still decides whether they may touch
+        the folder at all; this only lifts the DMS's own refusal."""
+        if not may_shape(user):
+            return False
+        try:
+            sp().audit(document_id="STRUCTURE", event=s.choices["PermissionChanged"], from_status="",
+                       to_status="", actor=user.email, details=what, source=s.choices["WorkflowService"])
+        except Exception as e:  # noqa: BLE001 - the change is the point; the row is written where it can be
+            logger.warning("the structure change was not written to the Control Audit: %s", e)
+        return True
+
     def may_add(user: User, folder: str) -> bool:
         """May this person put a document in this folder? By default AD has to give them a write right there,
         like anywhere else. With DMS_ADD_WITH_DMS_RIGHTS=1 it is enough that AD lets them SEE the place: the
@@ -4430,8 +4474,11 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         from . import skeleton as _shape
         return next((p for p in parts if _shape.looks_like_skeleton(p)), "")
 
-    def no_files_in_skeleton(path: str) -> None:
+    def no_files_in_skeleton(path: str, user: User | None = None) -> None:
         name = in_skeleton(path)
+        if name and user is not None and keeps_the_shape(
+                user, f"File filed inside the shape {name}: {chr(92).join(rel_parts(path))}"):
+            return
         if name:
             from . import skeleton as _shape
             what = ("employee file" if is_employee_skeleton(name)

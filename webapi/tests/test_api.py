@@ -5981,6 +5981,67 @@ def test_modify_is_what_windows_calls_modify():
     assert security.NEEDED["modify"] & 0x0040 == 0, "FILE_DELETE_CHILD is Full control, not Modify"
 
 
+def test_a_super_user_setting_the_dms_up_may_change_the_structure(tmp_path):
+    """While the DMS is being set up the structure itself still changes - a blueprint folder is renamed, a
+    shape gains a folder, a document is filed where one normally cannot be. Nobody may do that, which is
+    the point of a blueprint; DMS_ADMIN_EDITS_STRUCTURE lets a DMS super user, and every such change is
+    written to Control Audit under STRUCTURE so the structure's own history is answerable."""
+    from dms_api.memory import MemorySharePoint
+
+    root = tmp_path / "Root"
+    (root / "01_General" / "Commercial").mkdir(parents=True)
+    shape = root / "02_Customers" / "Customer_Skeleton" / "Commercial"
+    (shape / "Opportunity_Skelton" / "00 Opportunity Control").mkdir(parents=True)
+
+    def dms(**extra):
+        s = Settings(repository_root=str(root), auth_mode="dev", dev_user=USER, sharepoint="memory",
+                     admins=[USER], **extra)
+        sp = MemorySharePoint(s)
+        return TestClient(create_app(s, sp)), sp
+
+    # held, as it is for everybody
+    c, _ = dms()
+    assert c.post("/api/items/rename", json={"path": str(root / "01_General" / "Commercial"),
+                                             "newName": "Sales"}).status_code == 403
+    assert c.post("/api/folders", json={"parent": str(shape / "Opportunity_Skelton"),
+                                        "name": "08 Something"}).status_code == 403
+
+    # and open to a super user while the DMS is being set up
+    c, sp = dms(structure_admins=[USER])
+    r = c.post("/api/folders", json={"parent": str(shape / "Opportunity_Skelton"), "name": "08 Something"})
+    assert r.status_code == 201, r.text
+    assert (shape / "Opportunity_Skelton" / "08 Something").is_dir()
+    r = c.post("/api/files/upload", data={"folder": str(shape / "Opportunity_Skelton")},
+               files={"file": ("note.txt", b"x")})
+    assert r.status_code == 201, r.text
+    assert c.post("/api/items/rename", json={"path": str(root / "01_General" / "Commercial"),
+                                             "newName": "Sales"}).status_code == 200
+    assert (root / "01_General" / "Sales").is_dir()
+
+    # and deleting one - the folder goes to the recycle folder like any other deletion
+    gone = root / "01_General" / "Sales"
+    (gone / "old").mkdir(parents=True)
+    r = c.post("/api/items/delete", json={"path": str(gone)})
+    assert r.status_code == 200, r.text
+    assert not gone.exists() and "Recycle" in r.json()["recycledTo"]
+
+    said = [a for a in sp.audits if a["documentId"] == "STRUCTURE"]
+    assert len(said) == 4, said
+    assert any("renamed" in a["details"] for a in said), said
+    assert all(a["actor"] == USER for a in said), said
+
+    # somebody else, super user or not, is still held
+    s2 = Settings(repository_root=str(root), auth_mode="dev", dev_user="other@rh.co.il", sharepoint="memory",
+                  admins=["other@rh.co.il"], structure_admins=[USER])
+    other = TestClient(create_app(s2, MemorySharePoint(s2)))
+    assert other.post("/api/items/rename", json={"path": str(root / "01_General" / "Commercial"),
+                                                 "newName": "x"}).status_code in (403, 404)
+
+    # the page offers the commands there, instead of hiding them
+    listed = c.get("/api/browse", params={"path": str(shape / "Opportunity_Skelton")}).json()
+    assert listed["skeletonNote"] is True and listed["shapeEditable"] is True
+
+
 def test_a_new_folder_is_cut_from_any_skeleton_beside_it(tmp_path):
     """A folder whose name ends in skeleton is the shape the folders beside it are cut from - a customer, a
     potential customer, an enquiry, whatever somebody keeps there. Making one needs Modify on the folder it

@@ -103,6 +103,15 @@ class Settings:
     # AD must give them a write right there, as everywhere else. Changing or removing something always
     # asks for a write right, whatever this says.
     add_with_dms_rights: bool = False
+    # While the DMS is being set up, the structure itself still changes: a department folder is renamed, a
+    # shape gains a folder, something made by hand has to go. Those are refused to everybody, blueprint and
+    # skeleton alike, because they are the company's shape and not one person's folder. On (DMS_ADMIN_EDITS_STRUCTURE=1),
+    # a DMS super user may change them from the page - and every such change is written to Control Audit, so
+    # the structure's own history is answerable afterwards. It says nothing about AD: the super user still
+    # needs the rights on the folder.
+    # The named accounts that may do it - nobody by default, one or two while the DMS is being set up:
+    # DMS_STRUCTURE_ADMINS=roneno@rh.co.il
+    structure_admins: list[str] = field(default_factory=list)
     # How long the key a sandboxed page is given stays good (it reads one folder, in the name of the
     # person who opened the page, and their AD rights are checked again on every call).
     page_key_hours: int = 8
@@ -224,6 +233,7 @@ class Settings:
             ex_days=int(e("DMS_EX_DAYS", "3")),
             first_load_approver=e("DMS_FIRST_LOAD_APPROVER", "dms_approval@rh.co.il").strip().lower(),
             add_with_dms_rights=e("DMS_ADD_WITH_DMS_RIGHTS", "").strip().lower() in ("1", "true", "yes", "on"),
+            structure_admins=[x.strip().lower() for x in e("DMS_STRUCTURE_ADMINS", "").split(",") if x.strip()],
             page_key_hours=int(e("DMS_PAGE_KEY_HOURS", "8") or 8),
             # It was called the KPI Builder; an .env that still says so is read all the same
             kpi_builder_url=(e("DMS_WIDGET_BUILDER_URL", "") or e("DMS_KPI_BUILDER_URL", "")).strip(),
