@@ -629,6 +629,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
                 # Why a search does or does not hand this person the superseded revisions kept beside the
                 # document: Modify on the folder the document lives in, and nothing else.
                 "findsObsoleteRevisions": found_obsolete(os.path.join(full, files.OBSOLETE, "x"), user),
+                "mayEditStructure": may_shape(user),
                 "rightsAre": (f"{user.email}, who a super user is acting as" if user.acting_from else user.email)
                              + ("; a DMS super user is not held to AD here" if is_admin(user) else "")}
 
@@ -755,7 +756,9 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
     def me(user: User = Depends(current_user)):
         """Who the DMS thinks you are: the account AD gave it, your name, and whether you are a super user
         (and, when a super user is acting as somebody, who that is)."""
-        out = {"email": user.email, "name": user.name, "admin": is_admin(user), "actingFrom": user.acting_from}
+        out = {"email": user.email, "name": user.name, "admin": is_admin(user), "actingFrom": user.acting_from,
+               # While the DMS is being set up, one named account may change the structure itself.
+               "mayEditStructure": may_shape(user)}
         if is_admin(user):
             out["certDaysLeft"] = cert_days_left(app.state.sp)  # the page warns before SharePoint stops working
         if (is_admin(user) or user.acting_from) and s.acting_as:   # super users: "Acting as" in the ⋮ menu
@@ -1516,7 +1519,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             # A super user holding the structure together may rename a folder of the structure; the roots
             # themselves (01_General, 02_Customers...) are nobody's to rename.
             files.check_editable(s.repository_root, full,
-                                 1 if may_shape(user) else s.protected_depth)
+                                 1 if may_shape(user) else s.protected_depth, may_shape(user))
         # one row per change: a blueprint folder is noted by the check below, which says what it is
         if len(rel_parts(full)) <= s.protected_depth and may_shape(user) \
                 and (blueprint.describe(rel_parts(full)) or {}).get("kind") in (None, "project"):
@@ -1533,7 +1536,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             raise HTTPException(409, f"It holds a controlled document ({d.get('documentId')}) and cannot be renamed")
         try:
             path = files.rename_item(s.repository_root, full, req.newName,
-                                     1 if may_shape(user) else s.protected_depth)
+                                     1 if may_shape(user) else s.protected_depth, may_shape(user))
             from . import noworkflow
             noworkflow.moved(s.repository_root, full, path)
         except FileExistsError:
@@ -1595,7 +1598,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             raise HTTPException(403, "You do not have permission to delete this item")
         if os.path.exists(full) and not boss:
             files.check_editable(s.repository_root, full,
-                                 1 if may_shape(user) else s.protected_depth)
+                                 1 if may_shape(user) else s.protected_depth, may_shape(user))
         # one row per change: a blueprint folder is noted by the check below, which says what it is
         if len(rel_parts(full)) <= s.protected_depth and may_shape(user) \
                 and (blueprint.describe(rel_parts(full)) or {}).get("kind") in (None, "project"):

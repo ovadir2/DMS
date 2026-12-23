@@ -439,7 +439,7 @@ def valid_name(name: str) -> str:
     return name
 
 
-def check_editable(root: str, path: str, protected_depth: int) -> str:
+def check_editable(root: str, path: str, protected_depth: int, workflow_too: bool = False) -> str:
     """An item the user may rename or delete: inside root, deeper than the structure folders
     (e.g. 02_Customers\\Customer_A) and not a workflow folder or something inside one."""
     full = resolve(root, path)
@@ -447,11 +447,11 @@ def check_editable(root: str, path: str, protected_depth: int) -> str:
     parts = [p for p in rel.replace("\\", "/").split("/") if p and p != "."]
     if len(parts) <= protected_depth:
         raise PathNotAllowed("the company folder structure cannot be changed here")
-    if any(p in WORKFLOW_FOLDERS[1:] for p in parts) or parts[-1] == "Working":
+    if not workflow_too and (any(p in WORKFLOW_FOLDERS[1:] for p in parts) or parts[-1] == "Working"):
         raise PathNotAllowed("workflow folders are managed by the DMS")
     if not os.path.exists(full):
         raise FileNotFoundError(full)
-    if os.path.isdir(full) and contains_workflow_folder(full):
+    if not workflow_too and os.path.isdir(full) and contains_workflow_folder(full):
         raise PathNotAllowed("this folder holds DMS workflow folders (Submitted / Current_ReadOnly / Obsolete_ReadOnly)")
     return full
 
@@ -612,13 +612,15 @@ def make_folder(root: str, parent: str, name: str) -> str:
     return target
 
 
-def rename_item(root: str, path: str, new_name: str, protected_depth: int) -> str:
-    full = check_editable(root, path, protected_depth)
+def rename_item(root: str, path: str, new_name: str, protected_depth: int, workflow_too: bool = False) -> str:
+    full = check_editable(root, path, protected_depth, workflow_too)
     target = os.path.join(os.path.dirname(full), valid_name(new_name))
     if os.path.exists(target) and os.path.normcase(target) != os.path.normcase(full):
         raise FileExistsError(target)
     if os.path.isfile(full) and is_read_only(full):
-        raise PermissionError("the file is read-only (controlled)")
+        if not workflow_too:
+            raise PermissionError("the file is read-only (controlled)")
+        os.chmod(full, os.stat(full).st_mode | stat.S_IWRITE)   # the person holding the structure together
     os.rename(full, target)
     return target
 
