@@ -6079,6 +6079,10 @@ def test_a_super_user_setting_the_dms_up_may_change_the_structure(tmp_path):
     # the page offers the commands there, instead of hiding them
     listed = c.get("/api/browse", params={"path": str(shape / "Opportunity_Skelton")}).json()
     assert listed["skeletonNote"] is True and listed["shapeEditable"] is True
+    # ...and says so for an ordinary folder too, so a blueprint row offers Rename and Delete
+    general = c.get("/api/browse", params={"path": str(root / "01_General")}).json()
+    assert general["mayEditStructure"] is True
+    assert other.get("/api/browse", params={"path": str(root / "01_General")}).json()["mayEditStructure"] is False
 
 
 def test_a_new_folder_is_cut_from_any_skeleton_beside_it(tmp_path):

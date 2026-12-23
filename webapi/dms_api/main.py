@@ -1060,6 +1060,9 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         result["kpis"] = bool(kpis) and same(kpis, result["path"])
         result["kpi"] = bool(kpis) and not result["kpis"]
         result["kpiBuilder"] = bool(s.kpi_builder_url)
+        # The account holding the structure together while the DMS is set up: the page offers it Rename and
+        # Delete on a blueprint folder too, instead of showing them greyed with a lock.
+        result["mayEditStructure"] = may_shape(user)
         from . import skeleton as _shape
         # Standing in a shape: what is offered here makes a folder beside it, never inside it.
         result["shape"] = _shape.looks_like_skeleton(os.path.basename(result["path"].rstrip("\\/")))
