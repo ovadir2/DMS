@@ -149,16 +149,22 @@ from contextvars import ContextVar
 PAGE_LANG: ContextVar[str] = ContextVar("PAGE_LANG", default="EN")   # the language the user chose on the page
 
 NOTIFY_TEXT = {
-    "EN": {"waiting": ("{id} {title} - waiting for your approval", "approvals", '{id} "{title}" is waiting for your approval.'),
-           "approved": ("{id} {title} - approved", "workflows", '{id} "{title}" was approved.'),
-           "rejected": ("{id} {title} - rejected", "workflows", '{id} "{title}" was rejected: {comment}'),
-           "withdrawn": ("{id} {title} - withdrawn", "approvals", '{id} "{title}" was withdrawn and no longer needs your approval.'),
+    "EN": {"waiting": ("{who}: {id} {title} - waiting for your approval", "approvals",
+                       '{id} "{title}" is waiting for your approval.{from_}'),
+           "approved": ("{id} {title} - approved", "workflows", '{id} "{title}" was approved.{from_}'),
+           "rejected": ("{id} {title} - returned with remarks", "workflows",
+                        '{id} "{title}" was returned with remarks: {comment}{by}'),
+           "withdrawn": ("{id} {title} - withdrawn", "approvals",
+                         '{id} "{title}" was withdrawn and no longer needs your approval.{from_}'),
            "test": ("DMS test notification", "", "This is a test of the DMS notifications (DMS Notifications list + DC-P2 flow)."),
            "open": "Open in the DMS"},
-    "HE": {"waiting": ("{id} {title} - ממתין לאישורך", "approvals", 'המסמך {id} "{title}" ממתין לאישורך.'),
-           "approved": ("{id} {title} - אושר", "workflows", 'המסמך {id} "{title}" אושר.'),
-           "rejected": ("{id} {title} - נדחה", "workflows", 'המסמך {id} "{title}" נדחה: {comment}'),
-           "withdrawn": ("{id} {title} - נמשך", "approvals", 'המסמך {id} "{title}" נמשך ואינו ממתין עוד לאישורך.'),
+    "HE": {"waiting": ("{who}: {id} {title} - ממתין לאישורך", "approvals",
+                       'המסמך {id} "{title}" ממתין לאישורך.{from_}'),
+           "approved": ("{id} {title} - אושר", "workflows", 'המסמך {id} "{title}" אושר.{from_}'),
+           "rejected": ("{id} {title} - הוחזר עם הערות", "workflows",
+                        'המסמך {id} "{title}" הוחזר עם הערות: {comment}{by}'),
+           "withdrawn": ("{id} {title} - נמשך", "approvals",
+                         'המסמך {id} "{title}" נמשך ואינו ממתין עוד לאישורך.{from_}'),
            "test": ("הודעת בדיקה מה-DMS", "", "זוהי הודעת בדיקה של התראות ה-DMS (רשימת DMS Notifications וזרימת DC-P2)."),
            "open": "פתיחה ב-DMS"},
 }
@@ -1790,11 +1796,30 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             logger.warning("decision not logged in Approval Decisions: %s", e)
             sp_error("Approval Decisions row", e)
 
-    def notify_text(kind: str, doc_id: str, title: str, comment: str = "") -> tuple[str, str, str]:
-        """Subject, body and link of a notification, in the language the user chose on the page."""
+    def person(email: str) -> str:
+        """A name to put in a notification: what AD calls them, else the part before the @."""
+        if not email:
+            return ""
+        try:
+            from .security import AdUser
+            name = getattr(AdUser.get(email), "name", "") or ""
+        except Exception:  # noqa: BLE001 - a name is never worth failing a notification for
+            name = ""
+        return name or email.split("@")[0].replace(".", " ").replace("_", " ").title()
+
+    def notify_text(kind: str, doc_id: str, title: str, comment: str = "", who: str = "") -> tuple[str, str, str]:
+        """Subject, body and link of a notification, in the language the user chose on the page.
+
+        The mail itself comes from the account the notification flow runs under, which is one person for the
+        whole company: without a name in the text, every approver reads the document as that person's. So
+        the person it is really about - who submitted it, who approved, who returned it - is in the subject
+        and in the body."""
         lang = PAGE_LANG.get()
         subject, view, body = NOTIFY_TEXT[lang][kind]
-        fill = {"id": doc_id, "title": title, "comment": comment}
+        said = person(who)
+        fill = {"id": doc_id, "title": title, "comment": comment, "who": said or ("DMS" if lang == "EN" else "DMS"),
+                "from_": (f" Submitted by {said}." if lang == "EN" else f" הוגש על ידי {said}.") if said else "",
+                "by": (f" ({said})" if lang == "EN" else f" ({said})") if said else ""}
         base = re.sub(r"([?&])lang=[A-Za-z]+&?", r"\1", s.page_url or "/dms/dms-page").rstrip("?&")
         link = base + ("&" if "?" in base else "?") + f"lang={lang}" + (f"&view={view}" if view else "")
         body = body.format(**fill)
@@ -1802,7 +1827,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             body = f'<div dir="rtl" style="text-align:right">{body}</div>'
         return subject.format(**fill), body, link
 
-    def notify(kind: str, d: dict, to: list[str], comment: str = "") -> None:
+    def notify(kind: str, d: dict, to: list[str], comment: str = "", about: str = "") -> None:
         """Pilot (page approvals): tell people by email and Teams through DMS Notifications + DC-P2."""
         to = sorted({t for t in to if t})
         doc_id, title = d.get("documentId") or "", d.get("title") or ""
@@ -1812,7 +1837,9 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             entry["result"] = ("skipped - approvals are in Teams (DMS_APPROVALS=flow)" if s.approvals != "page" else
                                "skipped - notifications are off (DMS_NOTIFY=0)" if not s.notify else "skipped - nobody to notify")
             return
-        subject, body, link = notify_text(kind, doc_id, title, comment)
+        # who the notification is about: the owner of the document for an approval, the person who answered
+        # for a decision. The flow's own sender says nothing about either.
+        subject, body, link = notify_text(kind, doc_id, title, comment, about or d.get("ownerEmail") or "")
         try:
             sp().notify(to=to, subject=subject, body=body, link=link, ref=doc_id)
             entry["result"] = "written to DMS Notifications"
@@ -3801,11 +3828,12 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         after = sp().document(item_id)
         if back_to_owner is not None:
             notify("rejected", after, [after.get("ownerEmail") or ""],
-                   "; ".join(f"{r['by'].split('@')[0]}: {r['comment']}" for r in back_to_owner))
+                   "; ".join(f"{r['by'].split('@')[0]}: {r['comment']}" for r in back_to_owner),
+                   about=user.email)
         elif not req.approve:
             pass                                                # remarks kept; the owner is told when the review ends
         elif after.get("lifecycleStatus") == c["Approved_ReadOnly"]:
-            notify("approved", after, [after.get("ownerEmail") or ""])
+            notify("approved", after, [after.get("ownerEmail") or ""], about=user.email)
         elif st["stage"] == 1 and approval_state(after, events_by_doc().get(after.get("documentId") or "", []), {})["stage"] == 2:
             notify_stage(after)                                 # stage 1 complete: the final approver
         d = with_key(sp().document(item_id))

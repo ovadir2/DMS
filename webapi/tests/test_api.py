@@ -5981,6 +5981,32 @@ def test_modify_is_what_windows_calls_modify():
     assert security.NEEDED["modify"] & 0x0040 == 0, "FILE_DELETE_CHILD is Full control, not Modify"
 
 
+def test_a_notification_says_whose_document_it_is(tmp_path):
+    """The mail itself comes from the account the notification flow runs under - one person for the whole
+    company - so without a name in the text every approver reads the document as that person's. Vered
+    submits, Michael is told, and the subject says Vered."""
+    from dms_api.memory import MemorySharePoint
+
+    root = tmp_path / "Root"
+    q = root / "01_General" / "Quality"
+    q.mkdir(parents=True)
+    f = q / "RF26000314.msg"
+    f.write_bytes(b"x")
+    s = Settings(repository_root=str(root), auth_mode="dev", dev_user="vered@rh.co.il", sharepoint="memory",
+                 admins=["vered@rh.co.il"], notify=True, approvals="page")
+    sp = MemorySharePoint(s)
+    c = TestClient(create_app(s, sp))
+
+    doc = c.post("/api/documents", json={"path": str(f), "documentType": "נוהל", "documentArea": "מסחרי"}).json()
+    r = c.post(f"/api/documents/{doc['id']}/submit", json={"approvers": ["michaelr@rh.co.il"]})
+    assert r.status_code == 200, r.text
+
+    sent = [n for n in sp.notifications if "michaelr@rh.co.il" in n["to"]]
+    assert sent, sp.notifications
+    assert "Vered" in sent[-1]["subject"], sent[-1]["subject"]
+    assert "Vered" in sent[-1]["body"], sent[-1]["body"]
+
+
 def test_a_zip_is_opened_where_it_lies(tmp_path):
     """A zip arrives like any other file, and nobody should have to copy it to their PC to see what is in
     it. The DMS reads its table of contents, and hands over one file at a time straight out of the archive -
