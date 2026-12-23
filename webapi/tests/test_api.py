@@ -6012,6 +6012,11 @@ def test_a_zip_is_opened_where_it_lies(tmp_path):
     assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
     assert r.headers["content-type"].startswith("image/svg")
 
+    # and the row never sends it to Office, which answers "we can't open this file" for an archive
+    row = [x for x in c.get("/api/browse", params={"path": str(here)}).json()["files"]
+           if x["name"].endswith(".zip")][0]
+    assert not row.get("officeUri") and not row.get("bridge"), row
+
     # nothing was written beside it, and what is not there says so
     assert sorted(p.name for p in here.iterdir()) == ["ATE package.zip"]
     assert c.get("/api/files/zip-entry", params={"path": str(box), "entry": "nope.txt"}).status_code == 404

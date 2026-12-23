@@ -2028,6 +2028,10 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         if not found:                                        # a record pointing at a file that is gone
             return {}
         path = found
+        if path.lower().endswith((".zip", ".kpi")):
+            # An archive is the DMS's to open: Office answers "we can't open this file" for one, and the
+            # page reads what is inside it instead.
+            return {}
         try:
             # a document returned to its owner is theirs to change, even when the file still carries the
             # read-only flag it was given while it was submitted: the DMS clears that when they open it
