@@ -1839,9 +1839,11 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
             return
         # who the notification is about: the owner of the document for an approval, the person who answered
         # for a decision. The flow's own sender says nothing about either.
-        subject, body, link = notify_text(kind, doc_id, title, comment, about or d.get("ownerEmail") or "")
+        whose = about or d.get("ownerEmail") or ""
+        subject, body, link = notify_text(kind, doc_id, title, comment, whose)
         try:
-            sp().notify(to=to, subject=subject, body=body, link=link, ref=doc_id)
+            sp().notify(to=to, subject=subject, body=body, link=link, ref=doc_id,
+                        who=person(whose), who_email=whose)
             entry["result"] = "written to DMS Notifications"
         except Exception as e:  # noqa: BLE001 - a notification must never block the workflow
             logger.warning("notification not written (%s): %s", kind, e)

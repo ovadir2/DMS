@@ -389,10 +389,26 @@ class SharePoint:
         return {"list": rel, "exists": True, "title": r.get("Title"), "items": r.get("ItemCount"),
                 "canRead": bool(low & 0x1), "canAdd": bool(low & 0x2), "canEdit": bool(low & 0x4)}
 
-    def notify(self, *, to: list[str], subject: str, body: str, link: str, ref: str) -> None:
-        """A row in DMS Notifications; the DC-P2 flow sends it by email and Teams."""
-        self._call("POST", f"{self._list(NOTIFY)}/items", json={
-            "Title": subject[:255], "NotifyTo": "; ".join(to), "MessageBody": body, "LinkUrl": link[:255], "RefId": ref})
+    def notify(self, *, to: list[str], subject: str, body: str, link: str, ref: str,
+               who: str = "", who_email: str = "") -> None:
+        """A row in DMS Notifications; the DC-P2 flow sends it by email and Teams.
+
+        SubmittedBy / SubmittedByEmail name the person the notification is about, so the flow can show them
+        as the sender's display name instead of whoever the flow itself runs as. A list that has no such
+        columns yet (an older site) is written without them rather than refusing the notification."""
+        row = {"Title": subject[:255], "NotifyTo": "; ".join(to), "MessageBody": body,
+               "LinkUrl": link[:255], "RefId": ref}
+        extra = {k: v for k, v in (("SubmittedBy", who[:255]), ("SubmittedByEmail", who_email[:255])) if v}
+        if extra and not getattr(self, "_no_sender_columns", False):
+            try:
+                self._call("POST", f"{self._list(NOTIFY)}/items", json={**row, **extra})
+                return
+            except SharePointError as e:
+                if "column" not in str(e).lower() and "field" not in str(e).lower() and "400" not in str(e):
+                    raise
+                self._no_sender_columns = True          # said once, then the row goes without them
+                log.info("DMS Notifications has no SubmittedBy column yet: %s", e)
+        self._call("POST", f"{self._list(NOTIFY)}/items", json=row)
 
     # ------------------------------------------------------------------ share with a customer (Large File Exchange site)
     def share_with_guest(self, *, local_paths: list[str], folder: str, email: str, subject: str, message: str,

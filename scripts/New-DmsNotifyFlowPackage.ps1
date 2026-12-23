@@ -16,7 +16,9 @@
       - an email (Office 365 Outlook) to all recipients, with a link that opens the page on Approvals
         or My workflows;
       - a Teams message from the Flow bot to each recipient.
-    The list is created if missing (Title, NotifyTo, MessageBody, LinkUrl, RefId). Every notification
+    The list is created if missing (Title, NotifyTo, MessageBody, LinkUrl, RefId, SubmittedBy,
+    SubmittedByEmail). -FromMailbox sends the mail from a shared mailbox (dms@rh.co.il) instead of from
+    whoever owns the flow's connection. Every notification
     stays in the list, so who was told what and when is kept in SharePoint.
 
     Import the zip: make.powerautomate.com > My flows > Import > Import Package (Legacy), choose the zip,
@@ -32,6 +34,11 @@ param(
     [Parameter(Mandatory)] [ValidatePattern('^[a-zA-Z0-9-]+$')] [string] $TenantName,
     [Parameter(Mandatory)] [guid] $ClientId,
     [string] $DocControlSiteAlias = 'DocumentControl',
+    # The mailbox the notifications are sent from. Left empty, the mail goes out as whoever owns the flow's
+    # Office 365 connection - one person for the whole company, which is how every approver came to read
+    # each document as that person's. A shared mailbox (dms@rh.co.il) says DMS instead, and the person the
+    # notification is really about is named in the subject and in SubmittedBy.
+    [string] $FromMailbox = '',
     [string] $OutFolder = (Join-Path $PSScriptRoot 'out')
 )
 Set-StrictMode -Version Latest
@@ -49,7 +56,8 @@ if (-not $list) {
     Set-PnPList -Identity $list -EnableAttachments $false -EnableVersioning $true | Out-Null
     Write-Host '  [new] list DMS Notifications' -ForegroundColor Green
 }
-$fields = @{ NotifyTo = 'Note'; MessageBody = 'Note'; LinkUrl = 'Text'; RefId = 'Text' }
+$fields = @{ NotifyTo = 'Note'; MessageBody = 'Note'; LinkUrl = 'Text'; RefId = 'Text';
+             SubmittedBy = 'Text'; SubmittedByEmail = 'Text' }
 foreach ($f in $fields.GetEnumerator()) {
     if (-not (Get-PnPField -List $list -Identity $f.Key -ErrorAction SilentlyContinue)) {
         Add-PnPField -List $list -DisplayName $f.Key -InternalName $f.Key -Type $f.Value -AddToDefaultView | Out-Null
@@ -65,7 +73,7 @@ $ol = '/providers/Microsoft.PowerApps/apis/shared_office365'
 $tm = '/providers/Microsoft.PowerApps/apis/shared_teams'
 function Get-Host([string]$Api, [string]$Conn, [string]$Op) { @{ apiId = $Api; connectionName = $Conn; operationId = $Op } }
 $t = "triggerOutputs()?['body"
-$html = "<p>@{$t/MessageBody']}</p><p><a href=`"@{$t/LinkUrl']}`">Open the DMS page / פתיחת דף ה-DMS</a></p><p style=`"color:#888`">RH - Documents Management System</p>"
+$html = "<p>@{$t/MessageBody']}</p><p style=`"color:#555`">@{$t/SubmittedBy']}</p><p><a href=`"@{$t/LinkUrl']}`">Open the DMS page / פתיחת דף ה-DMS</a></p><p style=`"color:#888`">RH - Documents Management System</p>"
 
 $definition = [ordered]@{
     '$schema'      = 'https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#'
@@ -90,13 +98,22 @@ $definition = [ordered]@{
         Send_email = @{
             type = 'OpenApiConnection'; runAfter = @{}
             inputs = @{
-                host = Get-Host $ol 'shared_office365' 'SendEmailV2'
-                parameters = @{
-                    'emailMessage/To'      = "@{$t/NotifyTo']}"
-                    'emailMessage/Subject' = "@{$t/Title']}"
-                    'emailMessage/Body'    = $html
-                    'emailMessage/Importance' = 'Normal'
-                }
+                # A shared mailbox when one was given: the mail then says DMS, not the person whose
+                # connection the flow runs on. The account behind that connection needs Send As on it.
+                host = if ($FromMailbox) { Get-Host $ol 'shared_office365' 'SharedMailboxSendEmailV2' }
+                       else { Get-Host $ol 'shared_office365' 'SendEmailV2' }
+                parameters = if ($FromMailbox) { @{
+                        'emailMessage/MailboxAddress' = $FromMailbox
+                        'emailMessage/To'      = "@{$t/NotifyTo']}"
+                        'emailMessage/Subject' = "@{$t/Title']}"
+                        'emailMessage/Body'    = $html
+                        'emailMessage/Importance' = 'Normal'
+                    } } else { @{
+                        'emailMessage/To'      = "@{$t/NotifyTo']}"
+                        'emailMessage/Subject' = "@{$t/Title']}"
+                        'emailMessage/Body'    = $html
+                        'emailMessage/Importance' = 'Normal'
+                    } }
                 authentication = "@parameters('`$authentication')"
             }
         }

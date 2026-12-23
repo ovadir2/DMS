@@ -111,8 +111,9 @@ class MemorySharePoint:
              "Lists/DmsNotifications": len(self.notifications)}.get(rel, 0)
         return {"list": rel, "exists": True, "title": rel.split("/")[-1], "items": n, "canRead": True, "canAdd": True, "canEdit": True}
 
-    def notify(self, *, to, subject, body, link, ref) -> None:
-        self.notifications.append({"to": list(to), "subject": subject, "body": body, "link": link, "ref": ref})
+    def notify(self, *, to, subject, body, link, ref, who="", who_email="") -> None:
+        self.notifications.append({"to": list(to), "subject": subject, "body": body, "link": link, "ref": ref,
+                                   "who": who, "whoEmail": who_email})
 
     def audit_events(self, refresh: bool = False) -> list[dict]:
         return list(reversed(self.audits))
