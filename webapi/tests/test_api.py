@@ -5981,6 +5981,45 @@ def test_modify_is_what_windows_calls_modify():
     assert security.NEEDED["modify"] & 0x0040 == 0, "FILE_DELETE_CHILD is Full control, not Modify"
 
 
+def test_a_zip_is_opened_where_it_lies(tmp_path):
+    """A zip arrives like any other file, and nobody should have to copy it to their PC to see what is in
+    it. The DMS reads its table of contents, and hands over one file at a time straight out of the archive -
+    for anybody AD lets read the zip, not only a super user. Nothing is unpacked on the file server."""
+    import zipfile
+    from dms_api.memory import MemorySharePoint
+
+    root = tmp_path / "Root"
+    here = root / "01_General" / "Quality"
+    here.mkdir(parents=True)
+    box = here / "ATE package.zip"
+    with zipfile.ZipFile(box, "w") as z:
+        z.writestr("readme.txt", "what is in here")
+        z.writestr("drawings/plan.svg", "<svg xmlns='http://www.w3.org/2000/svg'></svg>")
+        z.writestr("drawings/", "")
+    s = Settings(repository_root=str(root), auth_mode="dev", dev_user=USER, sharepoint="memory")
+    c = TestClient(create_app(s, MemorySharePoint(s)))
+
+    said = c.get("/api/files/zip", params={"path": str(box)}).json()
+    assert said["files"] == 2 and said["name"] == "ATE package.zip", said
+    names = {e["name"]: e for e in said["entries"]}
+    assert names["readme.txt"]["size"] == len("what is in here")
+    assert names["drawings/"]["isFolder"] is True
+
+    r = c.get("/api/files/zip-entry", params={"path": str(box), "entry": "readme.txt", "inline": "true"})
+    assert r.status_code == 200 and r.content == b"what is in here"
+    assert "attachment" not in r.headers.get("content-disposition", "")
+    r = c.get("/api/files/zip-entry", params={"path": str(box), "entry": "drawings/plan.svg"})
+    assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
+    assert r.headers["content-type"].startswith("image/svg")
+
+    # nothing was written beside it, and what is not there says so
+    assert sorted(p.name for p in here.iterdir()) == ["ATE package.zip"]
+    assert c.get("/api/files/zip-entry", params={"path": str(box), "entry": "nope.txt"}).status_code == 404
+    assert c.get("/api/files/zip", params={"path": str(here / "no.zip")}).status_code == 404
+    (here / "plain.txt").write_text("x", encoding="utf-8")
+    assert c.get("/api/files/zip", params={"path": str(here / "plain.txt")}).status_code == 415
+
+
 def test_a_super_user_setting_the_dms_up_may_change_the_structure(tmp_path):
     """While the DMS is being set up the structure itself still changes - a blueprint folder is renamed, a
     shape gains a folder, a document is filed where one normally cannot be. Nobody may do that, which is

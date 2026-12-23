@@ -4872,6 +4872,76 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         return FileResponse(full, filename=os.path.basename(full), headers=dav,
                             content_disposition_type="inline")
 
+    ZIP_MAX_ENTRIES = 5000                   # a listing a person reads, not an archive of a million files
+
+    def _zip_at(path: str, user: User) -> str:
+        """The .zip file at this path, for somebody AD lets read it."""
+        full = files.resolve(s.repository_root, path)
+        if not files.is_file(full):
+            raise HTTPException(404, "File not found")
+        if not full.lower().endswith((".zip", ".kpi")):
+            raise HTTPException(415, "This is not a zip file")
+        if not may_read(user, full):
+            raise HTTPException(403, "You do not have access to this file")
+        return full
+
+    @app.get("/api/files/zip")
+    def zip_list(path: str, user: User = Depends(current_user)):
+        """What is inside a zip, without unpacking it anywhere.
+
+        A zip arrives like any other file and nobody should have to copy it to their PC to see what is in
+        it. This reads its table of contents only: the names, the sizes and the dates. Whoever AD lets read
+        the zip may read this - it is the same file, seen from inside; nothing is written and nothing is
+        left on the file server."""
+        import zipfile
+        full = _zip_at(path, user)
+        try:
+            with zipfile.ZipFile(full) as z:
+                items = [i for i in z.infolist()][:ZIP_MAX_ENTRIES]
+                out = [{"name": i.filename, "isFolder": i.is_dir(), "size": i.file_size,
+                        "modified": f"{i.date_time[0]:04d}-{i.date_time[1]:02d}-{i.date_time[2]:02d}"
+                                    f"T{i.date_time[3]:02d}:{i.date_time[4]:02d}:{i.date_time[5]:02d}",
+                        "encrypted": bool(i.flag_bits & 0x1)} for i in items]
+                more = len(z.infolist()) - len(items)
+        except (zipfile.BadZipFile, OSError) as e:
+            raise HTTPException(400, f"The zip could not be read: {e}") from None
+        log(user, "zip", f"{full}: {len(out)} entries")
+        return {"path": full, "name": os.path.basename(full), "entries": out, "count": len(out),
+                "more": max(0, more), "files": sum(0 if x["isFolder"] else 1 for x in out)}
+
+    @app.get("/api/files/zip-entry")
+    def zip_entry(path: str, entry: str, inline: bool = False, user: User = Depends(current_user)):
+        """One file out of a zip, read straight from it: to look at (inline) or to save.
+
+        Nothing is unpacked onto the file server - the bytes are read out of the archive and handed over,
+        so a drawing or a PDF inside a zip can be looked at without taking the whole archive home."""
+        import mimetypes
+        import zipfile
+        from urllib.parse import quote
+        full = _zip_at(path, user)
+        try:
+            with zipfile.ZipFile(full) as z:
+                try:
+                    info = z.getinfo(entry)
+                except KeyError:
+                    raise HTTPException(404, "There is no such file in the zip") from None
+                if info.is_dir():
+                    raise HTTPException(400, "That is a folder inside the zip, not a file")
+                if info.file_size > s.max_upload_mb * 1024 * 1024:
+                    raise HTTPException(413, f"That file is larger than {s.max_upload_mb} MB: download the zip")
+                body = z.read(info)
+        except RuntimeError as e:                     # an encrypted entry says so here
+            raise HTTPException(400, f"The file in the zip could not be read: {e}") from None
+        except (zipfile.BadZipFile, OSError) as e:
+            raise HTTPException(400, f"The zip could not be read: {e}") from None
+        name = os.path.basename(entry.replace("\\", "/").rstrip("/")) or "file"
+        kind = mimetypes.guess_type(name)[0] or "application/octet-stream"
+        log(user, "zip", f"{full} -> {entry}")
+        return Response(body, media_type=kind, headers={
+            "Content-Disposition": ("inline" if inline else
+                                    f"attachment; filename*=UTF-8''{quote(name)}"),
+            "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
+
     TEXT_EXT = (".txt", ".csv", ".md", ".log", ".json", ".xml", ".ini", ".cfg", ".yml", ".yaml")
     TEXT_MAX = 2_000_000                     # a text file a person reads, not a data dump
 
