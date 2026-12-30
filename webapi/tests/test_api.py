@@ -6024,6 +6024,7 @@ def test_the_structure_account_copies_a_folder_with_everything_under_it(tmp_path
     (src / "WI-30-00-Rev03.doc").write_text("x", encoding="utf-8")
     (src / "Current_ReadOnly" / "released.doc").write_text("x", encoding="utf-8")
     (root / "01_General" / "Engineering").mkdir(parents=True)
+    (root / "02_Customers").mkdir(parents=True)
 
     s = Settings(repository_root=str(root), auth_mode="dev", dev_user=USER, sharepoint="memory",
                  admins=[USER], structure_admins=[USER])
@@ -6050,13 +6051,29 @@ def test_the_structure_account_copies_a_folder_with_everything_under_it(tmp_path
     assert c.post("/api/items/copy", json={"path": str(src),
                                            "toParent": str(src / "Drafts")}).status_code == 400
 
+    # and a move takes the documents with it, with the register corrected to where they now are
+    doc = sp.create_document(title="WI-30-00", path="", document_type=None, document_area=None,
+                             owner_email=USER, control_mode=None, document_id=None)
+    sp.update(doc["id"], {"CurrentUncPath": str(src / "Current_ReadOnly" / "released.doc")})
+    r = c.post("/api/items/move", json={"path": str(src), "toParent": str(root / "01_General" / "Engineering"),
+                                        "name": "WI moved"})
+    assert r.status_code == 200, r.text
+    moved = root / "01_General" / "Engineering" / "WI moved"
+    assert moved.is_dir() and not src.exists()
+    assert (moved / "Current_ReadOnly" / "released.doc").exists()      # the workflow folders move with it
+    assert sp.document(doc["id"])["currentUncPath"] == str(moved / "Current_ReadOnly" / "released.doc")
+    assert c.post("/api/items/move", json={"path": str(root / "01_General"),
+                                           "toParent": str(root / "02_Customers")}).status_code == 403
+
     # every copy is written to Control Audit, and nobody else may make one
     said = [a for a in sp.audits if a["documentId"] == "STRUCTURE" and "copied" in a["details"]]
     assert len(said) == 2, said
     plain = Settings(repository_root=str(root), auth_mode="dev", dev_user="vered@rh.co.il", sharepoint="memory",
                      admins=["vered@rh.co.il"])
     other = TestClient(create_app(plain, MemorySharePoint(plain)))
-    assert other.post("/api/items/copy", json={"path": str(src),
+    assert other.post("/api/items/copy", json={"path": str(both),
+                                               "toParent": str(root / "01_General")}).status_code == 403
+    assert other.post("/api/items/move", json={"path": str(both),
                                                "toParent": str(root / "01_General")}).status_code == 403
 
 

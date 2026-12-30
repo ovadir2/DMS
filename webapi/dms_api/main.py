@@ -1574,6 +1574,51 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         log(user, "copy-folder", f"{src} -> {target}: {made} folders, {how}")
         return {"path": target, "name": name, "folders": made, "how": how}
 
+    @app.post("/api/items/move")
+    def move_folder(req: CopyFolderRequest, user: User = Depends(current_user)):
+        """Move a folder, with everything under it, to another place - the structure account's command.
+
+        Unlike a copy this takes the documents with it, because they are the same documents: the register
+        is corrected afterwards, so every record points at where its file now is. The folders the DMS makes
+        beside a document (Working, Submitted, Current_ReadOnly, Obsolete_ReadOnly) move with it as they
+        are - they belong to the document, not to the place."""
+        import shutil
+        src = files.resolve(s.repository_root, req.path)
+        into = files.resolve(s.repository_root, req.toParent)
+        if not os.path.isdir(src):
+            raise HTTPException(404, "Folder not found")
+        if not os.path.isdir(into):
+            raise HTTPException(404, "The folder it would be moved into was not found")
+        if not may_shape(user):
+            raise HTTPException(403, "Moving a folder is for whoever maintains the structure "
+                                     "(DMS_STRUCTURE_ADMINS).")
+        if not (user.can(src, "write") and user.can(into, "write")):
+            raise HTTPException(403, "You do not have access to one of these folders")
+        if len(rel_parts(src)) <= 1:
+            raise HTTPException(403, "The folders of the company structure are not moved")
+        if files.in_workflow_folder(s.repository_root, into) or os.path.basename(into) in WORKFLOW_FOLDERS:
+            raise HTTPException(403, "Workflow folders are managed by the DMS")
+        name = files.valid_name(req.name or os.path.basename(src.rstrip("\\/")))
+        target = os.path.join(into, name)
+        here, there = os.path.normcase(os.path.normpath(src)), os.path.normcase(os.path.normpath(target))
+        if there == here:
+            raise HTTPException(400, "It is already there")
+        if there.startswith(here + os.sep):
+            raise HTTPException(400, "A folder cannot be moved into itself")
+        if os.path.exists(target):
+            raise HTTPException(409, "A folder with this name is already there")
+        try:
+            shutil.move(src, target)
+        except (OSError, shutil.Error) as e:
+            raise HTTPException(400, f"The folder was not moved: {e}") from None
+        register_follows(src, target)                  # every record points at where its file now is
+        from .file_service import forget_found
+        forget_found()                                 # and the page looks for the files afresh
+        keeps_the_shape(user, f"Folder moved: {chr(92).join(rel_parts(src))} -> "
+                              f"{chr(92).join(rel_parts(target))}")
+        log(user, "move-folder", f"{src} -> {target}")
+        return {"path": target, "name": name}
+
     @app.post("/api/items/rename")
     def rename(req: RenameRequest, user: User = Depends(current_user)):
         """Rename a file or a folder (the user needs write access, and a registered document is renamed
