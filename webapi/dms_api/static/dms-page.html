@@ -2491,7 +2491,12 @@ async function viewFile(path) {
   else if (cfg.site && cfg.authMode === 'dev') { $('#pg').hidden = false; $('#pg').classList.add('live'); $('#pg').textContent = T.liveBanner.replace('{site}', cfg.site.split('/').pop()).replace('{where}', cfg.approvals === 'page' ? T.apPage : T.apTeams); }
   // Which revision of the DMS this is: a validated system says so where people can see it, not only in
   // /api/health. One version for the software and for its validation set.
-  if (cfg.softwareRevision) { $('#rev').textContent = (T.revF || 'Rev') + ' ' + cfg.softwareRevision; }
+  if (cfg.softwareRevision) {
+    $('#rev').textContent = (T.revF || 'Rev') + ' ' + cfg.softwareRevision;
+    // Which page this browser is actually running: hovering says it, so a copy kept by the browser is
+    // told apart from the one the server serves without guessing.
+    if (cfg.version) { $('#rev').title = 'DMS ' + cfg.version; }
+  }
   try { me = await api('/api/me'); $('#who').textContent = (me.name || me.email) + (me.admin ? ' ★' : '') + (me.actingFrom ? ` (${T.actingAs}: ${me.actingFrom.split('@')[0]})` : ''); } catch (e) { $('#who').textContent = ''; }
   if (!me.actingUsers && devUser()) { try { localStorage.removeItem('dmsDevUser'); } catch (x) {} }   // not a super user: no Acting as
   if (me.admin && typeof me.certDaysLeft === 'number' && me.certDaysLeft < 45) {   // nobody remembers a date two years out

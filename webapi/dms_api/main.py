@@ -495,7 +495,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         short = ([[os.path.join(s.repository_root, k), v] for k, v in s.short_paths.items()] if ntlm.is_local(request)
                  else ([[os.path.join(s.repository_root, k), v] for k, v in s.client_short_paths.items()]
                        + ([[s.repository_root, s.client_root.rstrip("\\/")]] if s.client_root else [])))
-        return {"authMode": s.auth_mode, "playground": s.sharepoint == "memory", "notify": s.approvals == "page" and s.notify, "fileService": s.file_service_seconds > 0, "firstLoadApprover": s.first_load_approver, "shareDays": s.ex_days, "softwareRevision": validation.state()["softwareRevision"], "customersFolder": s.customers_folder, "employeesFolder": s.employees_folder, "employeeSkeleton": s.employee_skeleton, "root": s.repository_root, "shortPaths": short,
+        return {"authMode": s.auth_mode, "playground": s.sharepoint == "memory", "notify": s.approvals == "page" and s.notify, "fileService": s.file_service_seconds > 0, "firstLoadApprover": s.first_load_approver, "shareDays": s.ex_days, "softwareRevision": validation.state()["softwareRevision"], "version": version, "customersFolder": s.customers_folder, "employeesFolder": s.employees_folder, "employeeSkeleton": s.employee_skeleton, "root": s.repository_root, "shortPaths": short,
                 "approvals": s.approvals, "fileLinker": bool(s.fl_check_url and s.fl_update_url),
                 "site": s.site_url if s.sharepoint != "memory" else "", "tenantId": s.tenant_id, "clientId": s.spa_client_id,
                 "scope": s.api_scope,
