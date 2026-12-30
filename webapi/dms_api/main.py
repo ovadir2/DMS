@@ -1524,6 +1524,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         full = files.resolve(s.repository_root, req.path)
         if not (user.can(full, "write") and user.can(os.path.dirname(full), "write")):
             raise HTTPException(403, "You do not have permission to rename this item")
+        no_folder_changes(full, user, "renamed")
         if os.path.exists(full):
             # A super user holding the structure together may rename a folder of the structure; the roots
             # themselves (01_General, 02_Customers...) are nobody's to rename.
@@ -1605,6 +1606,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         boss = is_admin(user) and files.is_file(full)
         if not (user.can(full, "write") and user.can(os.path.dirname(full), "write")) and not boss:
             raise HTTPException(403, "You do not have permission to delete this item")
+        no_folder_changes(full, user, "deleted")
         if os.path.exists(full) and not boss:
             files.check_editable(s.repository_root, full,
                                  1 if may_shape(user) else s.protected_depth, may_shape(user))
@@ -3701,6 +3703,17 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         if found and made and os.path.normcase(found) == os.path.normcase(made):
             return None
         return found
+
+    def no_folder_changes(full: str, user: User, what: str) -> None:
+        """The folders are the company's structure, not one person's filing: below the roots they are
+        renamed and removed by the account that maintains the structure (DMS_STRUCTURE_ADMINS) and by
+        nobody else. Documents are untouched by this - people file, revise and remove their own work as
+        before - and a folder may still be made where the DMS allows one."""
+        if not os.path.isdir(full) or may_shape(user):
+            return
+        raise HTTPException(403, f"A folder is not {what} from here: the folders are the company's "
+                                 f"structure, kept by the people who maintain it. Ask them, or file your "
+                                 f"work in the folder that is there.")
 
     def may_shape(user: User) -> bool:
         """May this person change the structure itself - rename, delete or add a blueprint folder, file a

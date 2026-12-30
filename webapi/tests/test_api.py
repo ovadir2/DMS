@@ -271,10 +271,12 @@ def test_new_folder_rename_delete(env):
     (q / "2026" / "draft.docx").write_text("x")
     r = c.post("/api/items/rename", json={"path": str(q / "2026" / "draft.docx"), "newName": "offer.docx"})
     assert r.status_code == 200 and (q / "2026" / "offer.docx").exists()
-    r = c.post("/api/items/rename", json={"path": str(q / "2026"), "newName": "2026_Offers"})
-    assert r.status_code == 200 and (q / "2026_Offers" / "offer.docx").exists()
-    r = c.post("/api/items/delete", json={"path": str(q / "2026_Offers")})
-    assert r.status_code == 200 and not (q / "2026_Offers").exists()
+    # a folder is the company's structure: renaming or removing one is for whoever maintains it
+    assert c.post("/api/items/rename", json={"path": str(q / "2026"), "newName": "2026_Offers"}).status_code == 403
+    assert c.post("/api/items/delete", json={"path": str(q / "2026")}).status_code == 403
+    assert (q / "2026" / "offer.docx").exists()
+    r = c.post("/api/items/delete", json={"path": str(q / "2026" / "offer.docx")})          # the document is theirs
+    assert r.status_code == 200 and not (q / "2026" / "offer.docx").exists()
     root = q.parents[3]
     assert os.path.exists(r.json()["recycledTo"]) and "Recycle" in r.json()["recycledTo"]
     # the structure folders are protected
@@ -1457,8 +1459,8 @@ def test_skeleton_is_protected_content_is_not(env):
     (q.parent / "02 Legal and NDA").mkdir(exist_ok=True)      # an empty blueprint folder
     assert c.post("/api/items/delete", json={"path": str(q.parent / "02 Legal and NDA")}).status_code == 403
     assert c.post("/api/items/rename", json={"path": str(q), "newName": "Quotes"}).status_code == 403
-    assert c.post("/api/items/rename", json={"path": str(content), "newName": "Archive B"}).status_code == 200
-    assert c.post("/api/items/delete", json={"path": str(q / "Old quotes 2019")}).status_code == 200
+    assert c.post("/api/items/rename", json={"path": str(content), "newName": "Archive B"}).status_code == 403
+    assert c.post("/api/items/delete", json={"path": str(q / "Old quotes 2019")}).status_code == 403
 
 
 def test_ai_questions_are_kept_in_control_audit(env):
@@ -3375,13 +3377,14 @@ def test_blueprint_folders_locked_user_folders_and_projects_free(tmp_path):
     assert c.post("/api/items/delete", json={"path": str(eng / "Stencil")}).status_code == 403
     assert c.post("/api/items/delete", json={"path": str(prj / "Project_1" / "07_FAT")}).status_code == 403
     assert c.post("/api/items/delete", json={"path": str(root / "02_Customers" / "Customer_A")}).status_code in (403, 409)
-    c.post("/api/folders", json={"parent": str(eng / "Stencil"), "name": "Board_A"})                    # the user's own folder
-    r = c.post("/api/items/rename", json={"path": str(eng / "Stencil" / "Board_A"), "newName": "Board_B"})
-    assert r.status_code == 200, r.text
-    assert c.post("/api/items/delete", json={"path": str(eng / "Stencil" / "Board_B")}).status_code == 200
-    r = c.post("/api/items/rename", json={"path": str(prj / "Project_1"), "newName": "PRJ-300_Radar"})    # a product is the user's
-    assert r.status_code == 200, r.text and (prj / "PRJ-300_Radar" / "07_FAT").is_dir()
-    assert c.post("/api/items/delete", json={"path": str(prj / "PRJ-300_Radar")}).status_code == 200
+    # a folder somebody made is still a folder: renaming and removing it belongs to whoever maintains the
+    # structure, so that the shape of the repository stays one thing and not everyone's own arrangement
+    c.post("/api/folders", json={"parent": str(eng / "Stencil"), "name": "Board_A"})
+    assert c.post("/api/items/rename", json={"path": str(eng / "Stencil" / "Board_A"),
+                                             "newName": "Board_B"}).status_code == 403
+    assert c.post("/api/items/delete", json={"path": str(eng / "Stencil" / "Board_A")}).status_code == 403
+    assert c.post("/api/items/rename", json={"path": str(prj / "Project_1"),
+                                             "newName": "PRJ-300_Radar"}).status_code == 403
 
 
 def test_the_whole_validation_set_carries_one_version():
@@ -6099,6 +6102,27 @@ def test_a_super_user_setting_the_dms_up_may_change_the_structure(tmp_path):
     assert len(said) == 4, said
     assert any("renamed" in a["details"] for a in said), said
     assert all(a["actor"] == USER for a in said), said
+
+    # a folder below the roots is the structure account's to rename or remove, and nobody else's -
+    # documents are untouched by that, and people file their own work as before
+    ordinary = Settings(repository_root=str(root), auth_mode="dev", dev_user="vered@rh.co.il",
+                        sharepoint="memory")
+    oc = TestClient(create_app(ordinary, MemorySharePoint(ordinary)))
+    mine = root / "01_General" / "Commercial" / "My notes"
+    mine.mkdir(parents=True, exist_ok=True)
+    (mine / "note.txt").write_text("x", encoding="utf-8")
+    assert oc.post("/api/items/rename", json={"path": str(mine), "newName": "Other"}).status_code == 403
+    assert oc.post("/api/items/delete", json={"path": str(mine)}).status_code == 403
+    assert oc.post("/api/items/delete", json={"path": str(mine / "note.txt")}).status_code == 200
+    assert c.post("/api/items/rename", json={"path": str(mine), "newName": "Other"}).status_code == 200
+    assert (root / "01_General" / "Commercial" / "Other").is_dir()
+
+    # the roots themselves are nobody's - not even this account's
+    for root_name in ("01_General", "02_Customers"):
+        here = str(root / root_name)
+        assert c.post("/api/items/rename", json={"path": here, "newName": "x"}).status_code == 403, root_name
+        assert c.post("/api/items/delete", json={"path": here}).status_code == 403, root_name
+    assert (root / "01_General").is_dir() and (root / "02_Customers").is_dir()
 
     # somebody else, super user or not, is still held
     s2 = Settings(repository_root=str(root), auth_mode="dev", dev_user="other@rh.co.il", sharepoint="memory",
