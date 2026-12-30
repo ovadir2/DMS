@@ -54,6 +54,13 @@ class RenameRequest(BaseModel):
     newName: str
 
 
+class CopyFolderRequest(BaseModel):
+    path: str = Field(description="The folder to copy")
+    toParent: str = Field(description="The folder it is copied into")
+    name: str | None = Field(None, description="A name for the copy; the folder's own name by default")
+    withFiles: bool = Field(False, description="Copy what is in the folders too, not only their shape")
+
+
 class SubmitRequest(BaseModel):
     approvers: list[str] | None = Field(None, description="Chosen approvers (emails); all must approve. [] = the Approver Matrix; "
                                                           "omitted = the approvers chosen at the last submission (if any)")
@@ -1516,6 +1523,56 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         log(user, "new-folder", f"{path}" + (f" (+{len(sub)} blueprint folders)" if sub else ""))
         return {"name": os.path.basename(path), "path": path, "blueprintFolders": len(sub),
                 **({"fromSkeleton": how} if how else {})}
+
+    @app.post("/api/items/copy", status_code=201)
+    def copy_folder(req: CopyFolderRequest, user: User = Depends(current_user)):
+        """Copy a folder, with everything under it, to another place - the structure account's command.
+
+        The shape is what is copied: every folder under it, and on Windows the AD permissions each one
+        carries, the way a new customer is cut from the skeleton. Documents stay where they are unless
+        withFiles is asked for, because a controlled document has one place and one record, and a second
+        copy of it in another folder is not a document but a confusion.
+
+        What the DMS makes itself is never copied: the workflow folders (Working, Submitted,
+        Current_ReadOnly, Obsolete_ReadOnly) are left out of the copy wherever they sit in the tree."""
+        import shutil
+        from . import skeleton as _skeleton
+        src = files.resolve(s.repository_root, req.path)
+        into = files.resolve(s.repository_root, req.toParent)
+        if not os.path.isdir(src):
+            raise HTTPException(404, "Folder not found")
+        if not os.path.isdir(into):
+            raise HTTPException(404, "The folder it would be copied into was not found")
+        if not may_shape(user):
+            raise HTTPException(403, "Copying a folder is for whoever maintains the structure "
+                                     "(DMS_STRUCTURE_ADMINS).")
+        if not (user.can(src) and user.can(into, "write")):
+            raise HTTPException(403, "You do not have access to one of these folders")
+        if files.in_workflow_folder(s.repository_root, into) or os.path.basename(into) in WORKFLOW_FOLDERS:
+            raise HTTPException(403, "Workflow folders are managed by the DMS")
+        name = files.valid_name(req.name or os.path.basename(src.rstrip("\\/")))
+        target = os.path.join(into, name)
+        if os.path.normcase(os.path.normpath(target)).startswith(
+                os.path.normcase(os.path.normpath(src)) + os.sep):
+            raise HTTPException(400, "A folder cannot be copied into itself")
+        if os.path.exists(target):
+            raise HTTPException(409, "A folder with this name is already there")
+        try:
+            if req.withFiles:
+                shutil.copytree(src, target, ignore=shutil.ignore_patterns(*WORKFLOW_FOLDERS))
+                made = len(_skeleton.folders_of(target)) + 1
+                how = "folders and files"
+                if os.name == "nt":
+                    how = f"folders and files; {_skeleton.permissions(src, target)}"
+            else:
+                made, how = _skeleton.copy(src, target, wait=True)
+                made += 1
+        except (OSError, shutil.Error) as e:
+            raise HTTPException(400, f"The folder was not copied: {e}") from None
+        keeps_the_shape(user, f"Folder copied: {chr(92).join(rel_parts(src))} -> "
+                              f"{chr(92).join(rel_parts(target))} ({how})")
+        log(user, "copy-folder", f"{src} -> {target}: {made} folders, {how}")
+        return {"path": target, "name": name, "folders": made, "how": how}
 
     @app.post("/api/items/rename")
     def rename(req: RenameRequest, user: User = Depends(current_user)):

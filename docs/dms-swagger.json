@@ -177,6 +177,44 @@
     "title": "CheckoutRequest",
     "type": "object"
    },
+   "CopyFolderRequest": {
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "A name for the copy; the folder's own name by default",
+      "title": "Name"
+     },
+     "path": {
+      "description": "The folder to copy",
+      "title": "Path",
+      "type": "string"
+     },
+     "toParent": {
+      "description": "The folder it is copied into",
+      "title": "Toparent",
+      "type": "string"
+     },
+     "withFiles": {
+      "default": false,
+      "description": "Copy what is in the folders too, not only their shape",
+      "title": "Withfiles",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "path",
+     "toParent"
+    ],
+    "title": "CopyFolderRequest",
+    "type": "object"
+   },
    "DecisionRequest": {
     "properties": {
      "approve": {

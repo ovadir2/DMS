@@ -6010,6 +6010,56 @@ def test_a_notification_says_whose_document_it_is(tmp_path):
     assert "Vered" in sent[-1]["body"], sent[-1]["body"]
 
 
+def test_the_structure_account_copies_a_folder_with_everything_under_it(tmp_path):
+    """Putting a department or a shape in a second place meant building it folder by folder. The structure
+    account copies one instead, with every folder under it - the blueprint ones and the people's own - and
+    on Windows the AD permissions each carries. Documents stay where they are unless they are asked for,
+    and what the DMS makes itself (the workflow folders) is never copied."""
+    from dms_api.memory import MemorySharePoint
+
+    root = tmp_path / "Root"
+    src = root / "01_General" / "Quality" / "Work instructions"
+    (src / "Drafts").mkdir(parents=True)
+    (src / "Current_ReadOnly").mkdir()
+    (src / "WI-30-00-Rev03.doc").write_text("x", encoding="utf-8")
+    (src / "Current_ReadOnly" / "released.doc").write_text("x", encoding="utf-8")
+    (root / "01_General" / "Engineering").mkdir(parents=True)
+
+    s = Settings(repository_root=str(root), auth_mode="dev", dev_user=USER, sharepoint="memory",
+                 admins=[USER], structure_admins=[USER])
+    sp = MemorySharePoint(s)
+    c = TestClient(create_app(s, sp))
+
+    r = c.post("/api/items/copy", json={"path": str(src), "toParent": str(root / "01_General" / "Engineering")})
+    assert r.status_code == 201, r.text
+    made = root / "01_General" / "Engineering" / "Work instructions"
+    assert (made / "Drafts").is_dir()                               # the shape came with it
+    assert not (made / "Current_ReadOnly").exists()                 # what the DMS makes is never copied
+    assert not (made / "WI-30-00-Rev03.doc").exists()               # and a document has one place
+
+    # ...unless the files are asked for
+    r = c.post("/api/items/copy", json={"path": str(src), "toParent": str(root / "01_General" / "Engineering"),
+                                        "name": "WI copy", "withFiles": True})
+    assert r.status_code == 201, r.text
+    both = root / "01_General" / "Engineering" / "WI copy"
+    assert (both / "WI-30-00-Rev03.doc").exists() and not (both / "Current_ReadOnly").exists()
+
+    # the same name twice is refused, and so is copying a folder into itself
+    assert c.post("/api/items/copy", json={"path": str(src),
+                                           "toParent": str(root / "01_General" / "Engineering")}).status_code == 409
+    assert c.post("/api/items/copy", json={"path": str(src),
+                                           "toParent": str(src / "Drafts")}).status_code == 400
+
+    # every copy is written to Control Audit, and nobody else may make one
+    said = [a for a in sp.audits if a["documentId"] == "STRUCTURE" and "copied" in a["details"]]
+    assert len(said) == 2, said
+    plain = Settings(repository_root=str(root), auth_mode="dev", dev_user="vered@rh.co.il", sharepoint="memory",
+                     admins=["vered@rh.co.il"])
+    other = TestClient(create_app(plain, MemorySharePoint(plain)))
+    assert other.post("/api/items/copy", json={"path": str(src),
+                                               "toParent": str(root / "01_General")}).status_code == 403
+
+
 def test_a_zip_is_opened_where_it_lies(tmp_path):
     """A zip arrives like any other file, and nobody should have to copy it to their PC to see what is in
     it. The DMS reads its table of contents, and hands over one file at a time straight out of the archive -
