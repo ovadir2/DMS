@@ -1667,6 +1667,20 @@ function banner(text) {
   b.onclick = () => b.remove();
 }
 function note(html, cls) { const m = document.createElement('div'); m.className = 'msg ' + cls; m.innerHTML = html; $('#dlg-b').prepend(m); }
+// Something to say while no dialog is open: a line at the top of the page that fades by itself. note()
+// writes into the dialog's body, so without this a message said in passing was said to nobody.
+function toast(text) {
+  const d = document.getElementById('dlg');
+  if (d && d.open) return note(esc(text), 'ok');
+  document.querySelectorAll('.dmstoast').forEach(x => x.remove());
+  const m = Object.assign(document.createElement('div'), { className: 'dmstoast', textContent: text });
+  Object.assign(m.style, { position: 'fixed', insetInlineStart: '50%', transform: 'translateX(-50%)',
+    top: '12px', zIndex: '9999', background: '#2a5171', color: '#fff', padding: '10px 18px',
+    borderRadius: '999px', boxShadow: '0 6px 22px rgba(42,81,113,.25)', font: '600 14px system-ui',
+    transition: 'opacity .3s', opacity: '1' });
+  document.body.appendChild(m);
+  setTimeout(() => { m.style.opacity = '0'; setTimeout(() => m.remove(), 400); }, 2600);
+}
 // Acting as (super users): see and act as another user, with that user's AD rights; back to yourself any time
 async function actingAsDialog() {
   const cur = me.email, list = [...new Set([...(me.actingUsers || []), cur])];
@@ -2228,7 +2242,7 @@ async function holdFolder(path, cut = false) {
   // and the DMS holds it too, so a reload - or another window - still knows what was taken
   try { await api('/api/items/hold', { method: 'POST', body: JSON.stringify({ path, toParent: path, withFiles: cut }) }); }
   catch (e) { /* the page holds it either way */ }
-  note((cut ? T.pasteHeldCut : T.copyHeld).replace('{name}', path.split(/[\\/]/).pop()), 'ok');
+  toast((cut ? T.pasteHeldCut : T.copyHeld).replace('{name}', path.split(/[\\/]/).pop()));
   render();
 }
 async function pasteFolder(into) {
@@ -2255,7 +2269,7 @@ async function pasteFolder(into) {
   try {
     const made = await api(cut ? '/api/items/move' : '/api/items/copy', { method: 'POST',
       body: JSON.stringify({ path, toParent: into, name, withFiles }) });
-    note(cut ? T.saved : T.pasteDone.replace('{n}', made.folders), 'ok');
+    toast(cut ? T.saved : T.pasteDone.replace('{n}', made.folders));
     HELD.path = '';
     if (me) { me.held = ''; }
     try { localStorage.removeItem('dmsCopyFolder'); } catch (e) { /* ignore */ }
