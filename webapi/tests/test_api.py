@@ -6051,6 +6051,13 @@ def test_the_structure_account_copies_a_folder_with_everything_under_it(tmp_path
     assert c.post("/api/items/copy", json={"path": str(src),
                                            "toParent": str(src / "Drafts")}).status_code == 400
 
+    # a shape is where this most often goes: its folders are the DMS's own, and the copy still lands
+    shape = root / "02_Customers" / "Customer_Skeleton" / "Commercial"
+    shape.mkdir(parents=True)
+    r = c.post("/api/items/copy", json={"path": str(both), "toParent": str(shape), "name": "Operations"})
+    assert r.status_code == 201, r.text
+    assert (shape / "Operations" / "Drafts").is_dir()
+
     # and a move takes the documents with it, with the register corrected to where they now are
     doc = sp.create_document(title="WI-30-00", path="", document_type=None, document_area=None,
                              owner_email=USER, control_mode=None, document_id=None)
@@ -6067,7 +6074,7 @@ def test_the_structure_account_copies_a_folder_with_everything_under_it(tmp_path
 
     # every copy is written to Control Audit, and nobody else may make one
     said = [a for a in sp.audits if a["documentId"] == "STRUCTURE" and "copied" in a["details"]]
-    assert len(said) == 2, said
+    assert len(said) == 3, said
     plain = Settings(repository_root=str(root), auth_mode="dev", dev_user="vered@rh.co.il", sharepoint="memory",
                      admins=["vered@rh.co.il"])
     other = TestClient(create_app(plain, MemorySharePoint(plain)))

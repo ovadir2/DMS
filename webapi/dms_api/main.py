@@ -1546,7 +1546,10 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         if not may_shape(user):
             raise HTTPException(403, "Copying a folder is for whoever maintains the structure "
                                      "(DMS_STRUCTURE_ADMINS).")
-        if not (user.can(src) and user.can(into, "write")):
+        # Reading both is enough: the folders the DMS keeps for itself - a shape, a released folder - give
+        # Modify to the DMS account and to nobody else, and the copy is written by the DMS, as every other
+        # write of the DMS is. What the person may see is still the limit.
+        if not (user.can(src) and user.can(into)):
             raise HTTPException(403, "You do not have access to one of these folders")
         if files.in_workflow_folder(s.repository_root, into) or os.path.basename(into) in WORKFLOW_FOLDERS:
             raise HTTPException(403, "Workflow folders are managed by the DMS")
@@ -1592,7 +1595,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         if not may_shape(user):
             raise HTTPException(403, "Moving a folder is for whoever maintains the structure "
                                      "(DMS_STRUCTURE_ADMINS).")
-        if not (user.can(src, "write") and user.can(into, "write")):
+        if not (user.can(src) and user.can(into)):          # as above: the DMS does the writing
             raise HTTPException(403, "You do not have access to one of these folders")
         if len(rel_parts(src)) <= 1:
             raise HTTPException(403, "The folders of the company structure are not moved")
