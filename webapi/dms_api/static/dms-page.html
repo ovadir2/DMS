@@ -2207,22 +2207,27 @@ const newFolderDialog = parent => (isCustomersRoot(parent) || inSkeleton(parent)
 // so a folder can be copied here and pasted in another corner of the repository.
 // Held here as well as in the browser's storage: a window that blocks site data - an app window, a
 // managed profile - still has to be able to copy a folder and paste it in the next place.
-const HELD = { path: '', cut: false };
+const HELD = { path: '', cut: false };          // what the DMS says this person is holding, kept in step
 const heldFolder = () => {
   if (HELD.path) return HELD.path;
+  if (me && me.held) return me.held;             // what the DMS is holding for this person
   try { return localStorage.getItem('dmsCopyFolder') || ''; } catch (e) { return ''; }
 };
 const heldCut = () => {
   if (HELD.path) return HELD.cut;
+  if (me && me.held) return !!me.heldCut;
   try { return localStorage.getItem('dmsCopyCut') === '1'; } catch (e) { return false; }
 };
-function holdFolder(path, cut = false) {
+async function holdFolder(path, cut = false) {
   HELD.path = path;
   HELD.cut = cut;
   try {
     localStorage.setItem('dmsCopyFolder', path);
     localStorage.setItem('dmsCopyCut', cut ? '1' : '0');
   } catch (e) { /* a window that keeps no site data */ }
+  // and the DMS holds it too, so a reload - or another window - still knows what was taken
+  try { await api('/api/items/hold', { method: 'POST', body: JSON.stringify({ path, toParent: path, withFiles: cut }) }); }
+  catch (e) { /* the page holds it either way */ }
   note((cut ? T.pasteHeldCut : T.copyHeld).replace('{name}', path.split(/[\\/]/).pop()), 'ok');
   render();
 }
@@ -2244,10 +2249,9 @@ async function pasteFolder(into) {
     const made = await api(cut ? '/api/items/move' : '/api/items/copy', { method: 'POST',
       body: JSON.stringify({ path, toParent: into, name, withFiles }) });
     note(cut ? T.saved : T.pasteDone.replace('{n}', made.folders), 'ok');
-    if (cut) {
-      HELD.path = '';
-      try { localStorage.removeItem('dmsCopyFolder'); } catch (e) { /* ignore */ }
-    }
+    HELD.path = '';
+    if (me) { me.held = ''; }
+    try { localStorage.removeItem('dmsCopyFolder'); } catch (e) { /* ignore */ }
     render();
   } catch (e) { alert(`${T.err}: ${e.message}`); }
 }

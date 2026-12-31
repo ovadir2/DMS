@@ -383,6 +383,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
     from collections import deque
     app.state.sp_errors = deque(maxlen=30)               # the last SharePoint errors, for the SharePoint check
     app.state.notify_log = deque(maxlen=20)              # the last notifications (written, skipped, failed)
+    app.state.held = {}                                 # the folder each person took for pasting
 
     def last_sp_error() -> str:
         """What SharePoint last refused, for a message that would otherwise say only that something failed."""
@@ -769,7 +770,11 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
     def me(user: User = Depends(current_user)):
         """Who the DMS thinks you are: the account AD gave it, your name, and whether you are a super user
         (and, when a super user is acting as somebody, who that is)."""
+        held = app.state.held.get(user.email.lower()) or {}
         out = {"email": user.email, "name": user.name, "admin": is_admin(user), "actingFrom": user.acting_from,
+               # the folder this person took for pasting, if they took one
+               "held": held.get("path", ""), "heldCut": bool(held.get("cut")),
+               "heldName": os.path.basename(held.get("path", "")),
                # While the DMS is being set up, one named account may change the structure itself.
                "mayEditStructure": may_shape(user)}
         if is_admin(user):
@@ -1524,6 +1529,26 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         return {"name": os.path.basename(path), "path": path, "blueprintFolders": len(sub),
                 **({"fromSkeleton": how} if how else {})}
 
+    @app.post("/api/items/hold")
+    def hold_folder(req: CopyFolderRequest, user: User = Depends(current_user)):
+        """Hold a folder for pasting, or let go of it (an empty path).
+
+        The DMS holds it, not the browser: a window that keeps no site data, a page reloaded, another
+        machine - the folder a person took is still the one waiting for them. It is theirs alone and it is
+        forgotten when the DMS restarts; nothing is copied until they say where."""
+        if not may_shape(user):
+            raise HTTPException(403, "Copying a folder is for whoever maintains the structure.")
+        if not req.path:
+            app.state.held.pop(user.email.lower(), None)
+            return {"held": "", "cut": False}
+        full = files.resolve(s.repository_root, req.path)
+        if not os.path.isdir(full):
+            raise HTTPException(404, "Folder not found")
+        if not user.can(full):
+            raise HTTPException(403, "You do not have access to this folder")
+        app.state.held[user.email.lower()] = {"path": full, "cut": bool(req.withFiles)}
+        return {"held": full, "cut": bool(req.withFiles), "name": os.path.basename(full)}
+
     @app.post("/api/items/copy", status_code=201)
     def copy_folder(req: CopyFolderRequest, user: User = Depends(current_user)):
         """Copy a folder, with everything under it, to another place - the structure account's command.
@@ -1572,6 +1597,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
                 made += 1
         except (OSError, shutil.Error) as e:
             raise HTTPException(400, f"The folder was not copied: {e}") from None
+        app.state.held.pop(user.email.lower(), None)
         keeps_the_shape(user, f"Folder copied: {chr(92).join(rel_parts(src))} -> "
                               f"{chr(92).join(rel_parts(target))} ({how})")
         log(user, "copy-folder", f"{src} -> {target}: {made} folders, {how}")
@@ -1617,6 +1643,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
         register_follows(src, target)                  # every record points at where its file now is
         from .file_service import forget_found
         forget_found()                                 # and the page looks for the files afresh
+        app.state.held.pop(user.email.lower(), None)
         keeps_the_shape(user, f"Folder moved: {chr(92).join(rel_parts(src))} -> "
                               f"{chr(92).join(rel_parts(target))}")
         log(user, "move-folder", f"{src} -> {target}")
