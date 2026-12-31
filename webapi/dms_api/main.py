@@ -3163,7 +3163,7 @@ def create_app(settings: Settings | None = None, sharepoint: SharePoint | None =
 
     @app.post("/api/v1/candidates/{candidate}/hire")
     def api_candidate_hired(request: Request, candidate: str, req: HireRequest):
-        """The candidate was hired: what was filed about them becomes part of their employee file.
+        r"""The candidate was hired: what was filed about them becomes part of their employee file.
 
         Every document moves into Employees\<SynelId>\02_Employment - the files themselves, their
         workflow folders and their records, which are corrected so the register follows - and the emptied
