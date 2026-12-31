@@ -2207,13 +2207,24 @@ const newFolderDialog = parent => (isCustomersRoot(parent) || inSkeleton(parent)
       : simpleDialog(T.newFolder, T.folderName, '', '/api/folders', name => ({ parent, name }));
 // Copy and paste a folder, for whoever maintains the structure: what is held is remembered on this PC,
 // so a folder can be copied here and pasted in another corner of the repository.
-const heldFolder = () => { try { return localStorage.getItem('dmsCopyFolder') || ''; } catch (e) { return ''; } };
-const heldCut = () => { try { return localStorage.getItem('dmsCopyCut') === '1'; } catch (e) { return false; } };
+// Held here as well as in the browser's storage: a window that blocks site data - an app window, a
+// managed profile - still has to be able to copy a folder and paste it in the next place.
+const HELD = { path: '', cut: false };
+const heldFolder = () => {
+  if (HELD.path) return HELD.path;
+  try { return localStorage.getItem('dmsCopyFolder') || ''; } catch (e) { return ''; }
+};
+const heldCut = () => {
+  if (HELD.path) return HELD.cut;
+  try { return localStorage.getItem('dmsCopyCut') === '1'; } catch (e) { return false; }
+};
 function holdFolder(path, cut = false) {
+  HELD.path = path;
+  HELD.cut = cut;
   try {
     localStorage.setItem('dmsCopyFolder', path);
     localStorage.setItem('dmsCopyCut', cut ? '1' : '0');
-  } catch (e) { /* a private window */ }
+  } catch (e) { /* a window that keeps no site data */ }
   note((cut ? T.pasteHeldCut : T.copyHeld).replace('{name}', path.split(/[\\/]/).pop()), 'ok');
   render();
 }
@@ -2235,7 +2246,10 @@ async function pasteFolder(into) {
     const made = await api(cut ? '/api/items/move' : '/api/items/copy', { method: 'POST',
       body: JSON.stringify({ path, toParent: into, name, withFiles }) });
     note(cut ? T.saved : T.pasteDone.replace('{n}', made.folders), 'ok');
-    if (cut) { try { localStorage.removeItem('dmsCopyFolder'); } catch (e) { /* ignore */ } }
+    if (cut) {
+      HELD.path = '';
+      try { localStorage.removeItem('dmsCopyFolder'); } catch (e) { /* ignore */ }
+    }
     render();
   } catch (e) { alert(`${T.err}: ${e.message}`); }
 }
